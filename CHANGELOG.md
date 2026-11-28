@@ -81,6 +81,12 @@ longer carries its own changelog comment.
 
 ### Fixed
 
+- **Scheduled jobs handle a portfolio switch more carefully.** Text you typed into a job's instruction while its save
+  was refused by a portfolio switch is now kept for copying too. Unsaved texts are kept per portfolio, so a copy of
+  the database no longer offers the other portfolio's text. After you assign a project to an older job, focus returns
+  to its project field only if you had not moved on, and never to another portfolio's job. If the job list cannot be
+  loaded the first time, Settings says so instead of showing an empty list. Editing an older job that another app
+  version recreated no longer reports it as deleted on another device (§816, §817).
 - **A chat send that fails without an error message shows the usual error.** A rare failure that carried no error
   at all used to break the chat's own error handling; the chat now shows its generic error message instead.
 - **A retired or unknown AI model is named as such.** When Anthropic no longer offers the selected model, the chat

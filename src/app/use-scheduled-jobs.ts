@@ -10,14 +10,14 @@
 // and a write tells every other mounted instance to re-read the store: a job made
 // in Settings reaches the runner, and a run the runner records shows in Settings.
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getDeviceLabel } from "./device-label";
 import { acceptanceScope, acceptJob, answerKeysOf, forgetJob, jobFingerprint, markEditedHere, pruneAnswers } from "./scheduled-job-acceptance";
 import { loadScheduledJobs, saveScheduledJobs } from "./scheduled-jobs-store";
 import {
   appendRun, JobChangedError, JobGoneError, JobNotEditableError, JobSourceChangedError, jobSaveId, normalizeJobFields,
 } from "./scheduled-jobs/schedule";
-import { forgetLostDraft } from "./scheduled-jobs/lost-draft";
+import { forgetLostDraft, lostDraftId } from "./scheduled-jobs/lost-draft";
 import type {
   JobCadence, ScheduledJob, ScheduledJobRun,
 } from "./scheduled-jobs/types";
@@ -112,6 +112,20 @@ const generationOf = (config: TursoConfig | null): number => savedGenerations.ge
 /** An edit reaches only a job this version can read: a foreign one is carried through untouched. */
 const editable = (j: ScheduledJob): boolean => j.foreign === undefined;
 
+/** §817 — forgets each key `minted` recorded for portfolio `source` that no job of `list` (a list just read from or
+ *  written to that portfolio) still carries under its id: the job was deleted, or an older version recreated a keyless
+ *  job with the same id. A later `null`-key write then means "the job with no key" again, not a dead key (which would
+ *  read as "deleted on another device"). A record whose job still carries the key is kept, so a write the row queued
+ *  before it saw its key still reaches the job. */
+export function forgetDeadMints(minted: Map<string, string>, list: readonly ScheduledJob[], source: string | null): void {
+  for (const [k, key] of minted) {
+    const sep = k.lastIndexOf(":");
+    if (k.slice(0, sep) !== (source ?? "")) continue;
+    const id = Number(k.slice(sep + 1));
+    if (!list.some((j) => j.id === id && j.key === key)) minted.delete(k);
+  }
+}
+
 /** The job a keyed write means: same id, and — when the caller knows it — the same permanent key (`null`: a job with
  *  no key, so a write meant for a keyless job never reaches another job that now holds its id). */
 function matches(j: ScheduledJob, id: number, key: string | null | undefined): boolean {
@@ -160,6 +174,9 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
   const [savingJobs, setSavingJobs] = useState<ReadonlySet<string>>(new Set());
   const savingCounts = useRef<ReadonlyMap<string, number>>(new Map());
   const cfgRef = useRef(config);
+  // The keys this instance minted (assigning a project to a legacy job), by portfolio and id: a write from that job's
+  // row made before the row saw its new key (it still says `null`) means that job, not "a job with no key".
+  const mintedRef = useRef(new Map<string, string>());
   const mountedRef = useRef(true);
   const retriesRef = useRef(0);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -169,7 +186,9 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
   useEffect(() => { jobsRef.current = jobs; }, [jobs]);
   const jobsSourceRef = useRef<string | null | undefined>(undefined);
   useEffect(() => { jobsSourceRef.current = jobsSource; }, [jobsSource]);
-  useEffect(() => { cfgRef.current = config; }, [config]);
+  // A layout effect, so a write or read started from the commit that applies a switch (a layout effect, or an event
+  // handled before passive effects ran) uses the new backend, as the section's own `activeBackendRef` does (§816).
+  useLayoutEffect(() => { cfgRef.current = config; }, [config]);
   // ★★ Re-set on mount, not merely cleared on unmount. React StrictMode mounts,
   //    unmounts and remounts in development (Next 16 defaults reactStrictMode to
   //    true), so a cleanup-only guard is permanently false after that first cycle
@@ -214,12 +233,13 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
       // A job this tab showed from the same backend and now gone was deleted elsewhere: forget any text kept for it.
       if (jobsSourceRef.current === backendOf(config)) {
         const keys = new Set(list.map((j) => j.key));
-        for (const gone of jobsRef.current) if (gone.key !== null && !keys.has(gone.key)) forgetLostDraft(jobSaveId(gone));
+        for (const gone of jobsRef.current) if (gone.key !== null && !keys.has(gone.key)) forgetLostDraft(lostDraftId(scope, jobSaveId(gone)));
       }
       // §818 — and forget this device's answers to jobs the portfolio no longer holds (never on an empty read, which
       // still rewrites any instruction text an earlier version stored as its hash).
       const liveKeys = list.length > 0 ? new Set(list.flatMap((j) => (j.key === null ? [] : [j.key]))) : null;
       pruneAnswers(scope, liveKeys, answeredBefore);
+      forgetDeadMints(mintedRef.current, list, backendOf(config));
       setJobs(list);
       setJobsSource(backendOf(config));
       setFailedSource(undefined);
@@ -269,9 +289,6 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
     return () => { instances.delete(reread); };
   }, [refresh]);
 
-  // The keys this instance minted (assigning a project to a legacy job), by portfolio and id: a write from that job's
-  // row made before the row saw its new key (it still says `null`) means that job, not "a job with no key".
-  const mintedRef = useRef(new Map<string, string>());
   const resolveKey = useCallback(
     (key: string | null | undefined, source: string | null | undefined, id: number): string | null | undefined =>
       key === null ? (mintedRef.current.get(`${source ?? ""}:${id}`) ?? null) : key,
@@ -294,6 +311,7 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
         await saveScheduledJobs(config, next);
         savedGenerations.set(backendOf(config), generationOf(config) + 1);
         onSaved?.(backendOf(config)); // before the new list renders, so the row reads it with the new list
+        forgetDeadMints(mintedRef.current, next, backendOf(config));
         if (mountedRef.current && backendOf(cfgRef.current) === backendOf(config)) { setJobs(next); setJobsSource(backendOf(config)); }
         for (const reread of instances) if (reread !== rereadRef.current) reread();
       });
@@ -436,7 +454,7 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
     }, (backend) => {
       if (typeof removedKey === "string") forgetJob(removedKey, acceptanceScope(backend));
     }, source).then(() => {
-      forgetLostDraft(jobSaveId({ id, key: removedKey ?? key ?? null }));
+      forgetLostDraft(lostDraftId(acceptanceScope(source ?? null), jobSaveId({ id, key: removedKey ?? key ?? null })));
     });
     return trackSave(jobSaveId(displayed ?? { id, key: key ?? null }), write);
   }, [mutate, trackSave, resolveKey]);

@@ -1050,8 +1050,8 @@ must be updated, in the same change — or `npm run compliance:check` and `src/a
 | [§813](#813-erasure-and-retention-of-saved-chats-are-proven-live-only-for-the-statements-the-erasure-spec-covers--closed-2026-11-21) | Erasure and retention of saved chats are proven live only for the statements the erasure spec covers | — | — | **CLOSED** 2026-11-21 |
 | [§814](#814-dictation-and-voice-commands-have-no-recorded-cost-or-observed-behaviour-from-a-measured-run) | Dictation and voice commands have no recorded cost or observed behaviour from a measured run | — | — | open |
 | [§815](#815-ai-starter-content-applied-when-a-project-is-created-writes-no-activity-entry--closed-2026-11-21) | AI starter content applied when a project is created writes no activity entry | — | — | **CLOSED** 2026-11-21 |
-| [§816](#816-scheduled-jobs-five-narrow-gaps-around-a-portfolio-switch-remain) | Scheduled jobs: five narrow gaps around a portfolio switch remain | — | — | open |
-| [§817](#817-scheduled-jobs-a-key-minted-in-this-window-is-never-forgotten) | Scheduled jobs: a key minted in this window is never forgotten | — | — | open |
+| [§816](#816-scheduled-jobs-five-narrow-gaps-around-a-portfolio-switch-remain--closed-2026-11-28) | Scheduled jobs: five narrow gaps around a portfolio switch remain | — | — | **CLOSED** 2026-11-28 |
+| [§817](#817-scheduled-jobs-a-key-minted-in-this-window-is-never-forgotten--closed-2026-11-28) | Scheduled jobs: a key minted in this window is never forgotten | — | — | **CLOSED** 2026-11-28 |
 | [§818](#818-scheduled-jobs-acceptance-entries-keep-full-instruction-text-and-are-never-pruned--closed-2026-11-28) | Scheduled jobs: acceptance entries keep full instruction text and are never pruned | — | — | **CLOSED** 2026-11-28 |
 | [§819](#819-scheduled-jobs-three-settings-functions-are-far-too-long) | Scheduled jobs: three settings functions are far too long | — | — | open |
 | [§820](#820-ai-action-buttons-refresh-the-open-points-and-gantt-visual-baselines) | AI action buttons: refresh the Open Points and Gantt visual baselines | — | — | open |
@@ -46572,11 +46572,9 @@ Size S.
 
 **Source:** second whole-branch review of §799, 2026-11-21.
 
-## 816. Scheduled jobs: five narrow gaps around a portfolio switch remain
+## 816. Scheduled jobs: five narrow gaps around a portfolio switch remain — CLOSED 2026-11-28
 
-**Status:** OPEN 2026-11-25, found in review of the scheduled-job acceptance branch. Located by reading: `grep -n "JobSourceChangedError" src/app/settings-sections/use-instruction-draft.ts`, `grep -n "focusProjectOf" src/app/settings-sections/scheduled-jobs-section.tsx`, `grep -n "cfgRef" src/app/use-scheduled-jobs.ts`.
-
-**Work item:** #1028
+**Status:** CLOSED 2026-11-28, all five. (1) A save refused by a portfolio switch now also offers the text typed while it was in flight (`offerTypedSince` in `use-instruction-draft.ts`'s `JobSourceChangedError` branch), pinned by `npx vitest run src/app/settings-sections/use-instruction-draft.test.tsx -t "portfolio switch"`. (2) Kept texts are keyed by `lostDraftId(scope, jobSaveId)` (`lost-draft.ts`), the portfolio being the row's `acceptanceScope`; the hook forgets them under the same id on a delete here and on a delete seen by a re-read. A text kept by an earlier version under the job id alone is no longer offered (sessionStorage, so at most one tab's session). Pinned by `-t "one portfolio"` in that file and `npx vitest run src/app/use-scheduled-jobs.test.tsx -t "§816"`. (3) The focus request is `{ id, scope }`, dropped as soon as another portfolio is on screen, and the fresh row takes focus only while focus is on the page (`document.body`), so focus moved elsewhere during the assign stays. That is how "still in the row" is read: the keyless row is gone when the fresh one mounts, so focus that was in it has fallen to the page; pinned by the three §816 focus tests in `scheduled-jobs-section.portfolio.test.tsx`. (4) A failed first read says `scheduledJobsLoadFailed` (role=alert), cleared by the next successful read; pinned by the §816 first-load test in the same file. (5) `cfgRef` is synced in a layout effect; pinned by `npx vitest run src/app/use-scheduled-jobs.config.test.tsx -t "§816"`, which failed before the change (the read went to the old backend). Eight mutants each turned a test red: one for item 1, three for item 2 (the id without the portfolio, and each of the two forget calls), three for item 3 (always restoring focus, a request without the portfolio, no drop of the request when another portfolio is on screen) and one for item 4; item 5 has no mutant beyond its test failing on the unfixed code. First recorded: OPEN 2026-11-25, found in review of the scheduled-job acceptance branch. Located by reading: `grep -n "JobSourceChangedError" src/app/settings-sections/use-instruction-draft.ts`, `grep -n "focusProjectOf" src/app/settings-sections/scheduled-jobs-section.tsx`, `grep -n "cfgRef" src/app/use-scheduled-jobs.ts`.
 
 Every write a scheduled-job row in Settings issues is bound to the backend its list was read from; one that runs after the active backend changed is refused with `JobSourceChangedError`, writes nothing, and the section says so (`scheduled-jobs-section.tsx`). Five narrow gaps remain around a portfolio switch:
 1. On `JobSourceChangedError`, `use-instruction-draft.ts` offers the text that was being saved, then resets the field to the stored text. Text typed while that refused save was in flight is not offered and is lost.
@@ -46591,11 +46589,9 @@ Size S.
 
 **Source:** review of the scheduled-job acceptance branch, 2026-11-25.
 
-## 817. Scheduled jobs: a key minted in this window is never forgotten
+## 817. Scheduled jobs: a key minted in this window is never forgotten — CLOSED 2026-11-28
 
-**Status:** OPEN 2026-11-25, found in review of the scheduled-job acceptance branch. Located by reading: `grep -n "mintedRef" src/app/use-scheduled-jobs.ts` (set in the assign's `afterSave`, never deleted).
-
-**Work item:** #1029
+**Status:** CLOSED 2026-11-28. `forgetDeadMints` (`use-scheduled-jobs.ts`) runs on every list the hook reads or writes for a portfolio and drops that portfolio's records whose key no job carries under its id. Only the register's second condition is used: dropping a record once the list shows the key could refuse a save the row queued before it saw its key. Pinned by `npx vitest run src/app/use-scheduled-jobs.test.tsx -t "§817"` (3 tests); five mutants (no forget on a read, none on a write, forget every record, ignore the portfolio, split the record at the first colon of a portfolio URL) each turned one red. First recorded: OPEN 2026-11-25, found in review of the scheduled-job acceptance branch. Located by reading: `grep -n "mintedRef" src/app/use-scheduled-jobs.ts` (set in the assign's `afterSave`, never deleted).
 
 `useScheduledJobs` records in `mintedRef` the key it minted when a project was assigned to a job that had none, once that save landed, so a write the keyless row issued before it saw its key still reaches the job (`resolveKey`, `use-scheduled-jobs.ts`). The record is never cleared. If an older app version later recreates a keyless job with the same id in the same portfolio, a `null`-key write from this window resolves to the dead key and shows a false "deleted on another device" notice until a reload.
 

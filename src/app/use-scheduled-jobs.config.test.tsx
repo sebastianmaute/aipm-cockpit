@@ -4,6 +4,7 @@
 // faked with one list per config, and its load and save can be held.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import type { ScheduledJob } from "./scheduled-jobs/types";
 import type { TursoConfig } from "./turso-config";
 
@@ -13,6 +14,8 @@ const store = vi.hoisted(() => ({
   holdLoadOf: undefined as unknown,
   failLoads: 0,
   loadCalls: 0,
+  /** The backend of each load, in call order. */
+  loadedFrom: [] as unknown[],
   holdSave: false,
   releaseLoad: (): void => {},
   releaseSave: (): void => {},
@@ -23,6 +26,7 @@ const keyOf = (config: unknown): unknown => (config === null ? null : (config as
 vi.mock("./scheduled-jobs-store", () => ({
   loadScheduledJobs: async (config: unknown) => {
     store.loadCalls += 1;
+    store.loadedFrom.push(keyOf(config));
     if (store.failLoads > 0) { store.failLoads -= 1; throw new Error("Turso error: database is locked"); }
     const list = [...(store.lists.get(keyOf(config)) ?? [])];
     if (store.holdLoadOf !== undefined && config === store.holdLoadOf) {
@@ -59,6 +63,7 @@ beforeEach(() => {
   store.holdSave = false;
   store.failLoads = 0;
   store.loadCalls = 0;
+  store.loadedFrom = [];
 });
 
 describe("useScheduledJobs — a backend change during a write (§750 review)", () => {
@@ -178,5 +183,24 @@ describe("useScheduledJobs: a failed first read is retried (§772 cr2)", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
     expect(store.loadCalls).toBe(4); // the first read plus three retries
     expect(h.result.current.jobs).toEqual([]);
+  });
+});
+
+describe("useScheduledJobs — the config is current from the commit that applies a switch (§816)", () => {
+  it("a read started in that commit's layout effects uses the new backend", async () => {
+    let switched = false;
+    const { result, rerender } = renderHook((props: { config: TursoConfig | null }) => {
+      const hook = useScheduledJobs({ config: props.config });
+      // Declared after the hook, so it runs after the hook's own layout effects of the same commit.
+      useLayoutEffect(() => {
+        if (props.config !== null && !switched) { switched = true; void hook.refresh(); }
+      }, [props.config, hook]);
+      return hook;
+    }, { initialProps: { config: null as TursoConfig | null } });
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    const before = store.loadedFrom.length;
+    rerender({ config: TURSO });
+    expect(store.loadedFrom[before]).toBe(TURSO.httpUrl);
+    await waitFor(() => expect(result.current.jobs[0]?.name).toBe("turso"));
   });
 });

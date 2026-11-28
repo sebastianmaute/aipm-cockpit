@@ -1,7 +1,7 @@
 // A row's writes are bound to the portfolio its list was read from, and assigning a project to a legacy job keeps
 // keyboard focus and lets a follow-up edit reach the job (the real hook, over a store mock with one list per backend).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ScheduledJobsSection } from "./scheduled-jobs-section";
 import { useScheduledJobs } from "../use-scheduled-jobs";
@@ -96,6 +96,65 @@ describe("ScheduledJobsSection — assigning a project to a legacy job", () => {
     const after = projectSelect();
     expect(after).not.toBe(before); // the row started afresh
     expect(document.activeElement).toBe(after);
+  });
+
+  it("focus the user moved elsewhere while the assign saved stays there (§816)", async () => {
+    store.lists.set(A.httpUrl, [job({ key: null, projectId: null, timeZone: null })]);
+    render(section(A));
+    await screen.findByRole("textbox", { name: fieldName });
+    await sleep(50);
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    try {
+      const release = holdLoads();
+      projectSelect().focus();
+      fireEvent.change(projectSelect(), { target: { value: "p1" } });
+      await sleep(50);
+      outside.focus(); // the user tabbed on while the save was held
+      release();
+      await sleep(250);
+      expect(listOf(A)[0].key).not.toBeNull();
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it("a switch while the assign saves never hands the focus to the other portfolio's row with the same id (§816)", async () => {
+    store.lists.set(A.httpUrl, [job({ key: null, projectId: null, timeZone: null })]);
+    store.lists.set(B.httpUrl, [job({ key: "KB" })]);
+    const { rerender } = render(section(A));
+    await screen.findByRole("textbox", { name: fieldName });
+    await sleep(50);
+    const release = holdLoads();
+    projectSelect().focus();
+    fireEvent.change(projectSelect(), { target: { value: "p1" } });
+    await sleep(50); // the assign has started and waits on its read of A
+    rerender(section(B));
+    release();
+    await sleep(300);
+    expect(listOf(A)[0].key).not.toBeNull(); // the assign landed in A
+    expect(listOf(B)[0].key).toBe("KB");
+    expect(document.activeElement).not.toBe(projectSelect()); // B's row did not take the focus
+  });
+
+  it("a switch away while the assign saves drops its focus request: switching back later does not pull focus (§816)", async () => {
+    store.lists.set(A.httpUrl, [job({ key: null, projectId: null, timeZone: null })]);
+    store.lists.set(B.httpUrl, [job({ id: 2, key: "KB" })]);
+    const { rerender } = render(section(A));
+    await screen.findByRole("textbox", { name: fieldName });
+    await sleep(50);
+    const release = holdLoads();
+    projectSelect().focus();
+    fireEvent.change(projectSelect(), { target: { value: "p1" } });
+    await sleep(50); // the assign has started and waits on its read of A
+    rerender(section(B));
+    release();
+    await sleep(300);
+    expect(listOf(A)[0].key).not.toBeNull(); // the assign landed in A
+    rerender(section(A)); // back to A: its row now has the key
+    await sleep(300);
+    expect(document.activeElement).not.toBe(projectSelect());
   });
 
   it("an edit made before the row starts afresh reaches the job (no 'deleted' notice, nothing dropped)", async () => {
@@ -337,6 +396,20 @@ describe("ScheduledJobsSection — an answer is recorded only for the portfolio 
     view.rerender(section(B));
     await sleep(20);
     expect(notice()).toBeNull(); // nothing failed this time
+  });
+
+  it("when the first load of the list fails, the section says so instead of showing an empty list (§816)", async () => {
+    store.lists.set(A.httpUrl, [job()]);
+    store.failLoadOf = A.httpUrl;
+    render(section(A));
+    const notice = () => screen.queryByText(t("en-US", "scheduledJobsLoadFailed"));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    expect(notice()).toHaveAttribute("role", "alert");
+    expect(screen.queryByText(t("en-US", "scheduledJobsLoadFailedAfterSwitch"))).toBeNull();
+    store.failLoadOf = null;
+    await act(async () => { window.dispatchEvent(new Event("focus")); }); // a later read succeeds
+    await screen.findByRole("textbox", { name: fieldName });
+    expect(notice()).toBeNull();
   });
 
   it("a failed re-read of the portfolio whose list is on screen shows no load-failed notice", async () => {

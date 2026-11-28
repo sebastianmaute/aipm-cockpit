@@ -160,14 +160,17 @@ export function JobRow({
   scope,
 }: JobRowProps) {
   const [expanded, setExpanded] = useState(false);
-  const instruction = useInstructionDraft(job, onUpdate);
+  const instruction = useInstructionDraft(job, onUpdate, scope);
   const fieldId = useId();
   const projectSelectId = useId();
   const hasKey = job.key !== null;
-  // Only the row that has the key (the fresh one) takes focus; the keyless row it replaces never does.
+  // Only the row that has the key (the fresh one) takes focus; the keyless row it replaces never does. It takes it
+  // back only from the page (where focus fell when the keyless row went): if the user moved focus elsewhere while the
+  // assign was saving, it stays there (§816). The request is used up either way.
   useEffect(() => {
     if (!focusProjectOnMount || !hasKey) return;
-    document.getElementById(projectSelectId)?.focus();
+    const active = document.activeElement;
+    if (active === null || active === document.body) document.getElementById(projectSelectId)?.focus();
     onProjectFocused?.();
   }, [focusProjectOnMount, hasKey, projectSelectId, onProjectFocused]);
   // Dismiss removes the box it sits in: focus goes to the instruction field (when the row has one) rather than the page.

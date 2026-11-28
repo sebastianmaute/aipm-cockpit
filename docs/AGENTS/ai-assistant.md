@@ -1667,7 +1667,10 @@
     a press never answers in another portfolio; such an Accept answers nothing and says nothing. The row shows its
     state in the scope of the list on screen too. If the new portfolio's list cannot be read, the previous list stays
     on screen (its answers unusable) and the section says so with `scheduledJobsLoadFailedAfterSwitch` (the hook's
-    `failedSource`: the active backend whose latest read failed, cleared by the next successful read).
+    `failedSource`: the active backend whose latest read failed, cleared by the next successful read). A failed FIRST
+    read (no list shown yet) says `scheduledJobsLoadFailed` instead, so an empty list never reads as "no jobs" (§816).
+    ★ The hook keeps `cfgRef` in step with `config` in a LAYOUT effect, like the section's `activeBackendRef`, so a
+    read or write started in the commit that applies a switch already uses the new backend.
     States: `accepted` · `declined` · `changed` (accepted another version) · `declined-changed`
     (stopped another version, "Changed on another device", never "since you accepted it") · `none` · `cannot-run`
     (legacy or foreign job). ★★ A foreign job (one a newer version rewrote) KEEPS its permanent key in memory
@@ -1730,7 +1733,8 @@
     change that alters nothing returns the same state (no render). The offered texts and the draft status are ONE
     state: a removal reported by another writer that empties the offer ends its notice in the same update.
     They are kept per tab in sessionStorage `LOST_DRAFT_KEY` (newest first, `{ text, reason }` per
-    `jobSaveId`; every access guarded, a storage that cannot be used keeps nothing but the open row still shows the
+    `lostDraftId`: the portfolio and the job's `jobSaveId`, so a cloned database holding the same job key never offers
+    another portfolio's text (§816); every access guarded, a storage that cannot be used keeps nothing but the open row still shows the
     text; older single-entry shapes are ignored) and offered again when the row next mounts, with
     `scheduledJobDraftDropped` or `scheduledJobLostNotSaved` by the newest one's reason. Storage keeps at most
     `MAX_LOST_DRAFTS` (5) per job, dropping the oldest; an open row keeps showing every text it has offered. One box
@@ -1744,17 +1748,23 @@
     and the draft hook has no keyless branch (its `id:N` save id is never written). Assigning a project gives the
     job its key, and the row then starts afresh with an editable field; the section then puts keyboard focus back on the
     new row's project select (`focusProjectOnMount`), so assigning with the keyboard does not drop focus to the page.
+    The request names the portfolio as well as the id (ids collide across portfolios) and is dropped once another
+    portfolio is on screen, and the fresh row takes focus
+    only from the page, so focus the user moved elsewhere while the assign saved stays there (§816).
     ★★ The section keys each row by portfolio (the backend the list was read from, `jobsSource`), id and permanent
     key, so a portfolio switch, an id reused for another job, or a key given to a legacy job (here or on another
     device) starts a fresh row: no text, draft or notice is carried to another job. A row's other writes (name,
     cadence, zone, project) carry its job's key, `null` for a legacy job, which `matches` reads as "the job with this
     id that has no key" — unless this hook instance just minted that job's key AND its save landed (`resolveKey`; the
     key is recorded in the assign's `afterSave`, so a failed or refused assign leaves the job keyless and `null` keeps
-    meaning the keyless job), so an edit the keyless row made before it saw its key still reaches the job. ★★★ Every user write from a row (`updateJob`,
+    meaning the keyless job), so an edit the keyless row made before it saw its key still reaches the job. The record is forgotten once no job
+    of that portfolio carries the key under its id (`forgetDeadMints`, on every list `refresh` reads and every list a write saves; `readFresh` does not call it), so a keyless job
+    an older version recreates with the same id is again the job `null` means (§817). ★★★ Every user write from a row (`updateJob`,
     `assignProject`, `deleteJob`) is bound to the backend its list was read from, captured when it is issued: one that
     RUNS after the active backend changed is refused with `JobSourceChangedError` and writes nothing — never into the
     portfolio switched to. A refused instruction save keeps its text for copying (reason "notSaved") under that job,
-    offered when the job's row next shows, and shows no notice; any other refused row edit (name, cadence, zone,
+    with any text typed into the field while that save was in flight (the field resets to the stored text), offered
+    when the job's row next shows, and shows no notice; any other refused row edit (name, cadence, zone,
     project, on/off, delete) shows `scheduledJobChangeNotSavedPortfolioSwitch` (role=alert, cleared by the next
     successful write or Accept), so no refused edit is lost in silence. The runner's writes always carry the
     job's (non-null) key.
