@@ -113,6 +113,8 @@ export function ScheduledJobsSection({ lang, settings, onChange, config }: Sched
   // The new portfolio's list could not be read: the rows on screen are still the previous portfolio's (and cannot be
   // answered), so say so until the next successful read (which brings that portfolio's list).
   const loadFailedAfterSwitch = failedSource !== undefined && failedSource === activeBackend && shownBackend !== activeBackend;
+  // No list read yet and the read failed: say so, or the empty list reads as "no jobs" (§816).
+  const loadFailedFirst = failedSource !== undefined && failedSource === activeBackend && jobsSource === undefined;
   const awaitingOk = jobs.filter((j) => {
     if (!isRunnable(j)) return false;
     const state = acceptanceState(j, scope);
@@ -294,6 +296,9 @@ export function ScheduledJobsSection({ lang, settings, onChange, config }: Sched
               {writeFailed && <p role="alert" className="text-xs text-foreground">{t(lang, "scheduledJobsWriteFailed")}</p>}
               {loadFailedAfterSwitch && (
                 <p role="alert" className="text-xs text-foreground">{t(lang, "scheduledJobsLoadFailedAfterSwitch")}</p>
+              )}
+              {loadFailedFirst && (
+                <p role="alert" className="text-xs text-foreground">{t(lang, "scheduledJobsLoadFailed")}</p>
               )}
               {switchRefused && (
                 <p role="alert" className="text-xs text-foreground">{t(lang, "scheduledJobChangeNotSavedPortfolioSwitch")}</p>

@@ -1,7 +1,7 @@
 // A row's writes are bound to the portfolio its list was read from, and assigning a project to a legacy job keeps
 // keyboard focus and lets a follow-up edit reach the job (the real hook, over a store mock with one list per backend).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ScheduledJobsSection } from "./scheduled-jobs-section";
 import { useScheduledJobs } from "../use-scheduled-jobs";
@@ -377,6 +377,20 @@ describe("ScheduledJobsSection — an answer is recorded only for the portfolio 
     view.rerender(section(B));
     await sleep(20);
     expect(notice()).toBeNull(); // nothing failed this time
+  });
+
+  it("when the first load of the list fails, the section says so instead of showing an empty list (§816)", async () => {
+    store.lists.set(A.httpUrl, [job()]);
+    store.failLoadOf = A.httpUrl;
+    render(section(A));
+    const notice = () => screen.queryByText(t("en-US", "scheduledJobsLoadFailed"));
+    await waitFor(() => expect(notice()).not.toBeNull());
+    expect(notice()).toHaveAttribute("role", "alert");
+    expect(screen.queryByText(t("en-US", "scheduledJobsLoadFailedAfterSwitch"))).toBeNull();
+    store.failLoadOf = null;
+    await act(async () => { window.dispatchEvent(new Event("focus")); }); // a later read succeeds
+    await screen.findByRole("textbox", { name: fieldName });
+    expect(notice()).toBeNull();
   });
 
   it("a failed re-read of the portfolio whose list is on screen shows no load-failed notice", async () => {
