@@ -115,9 +115,11 @@ function flushDraft(r: DraftRefs): void {
       if (err instanceof JobGoneError) return;
       if (err instanceof JobSourceChangedError) {
         // The portfolio changed before the save ran, so nothing was written (never into the portfolio switched to).
-        // The text is kept for copying under this job: offered again when its row next shows.
+        // The text is kept for copying under this job: offered again when its row next shows. Text typed into the field
+        // while this save was in flight is offered too, since the field is reset below (§816).
         offer({ text: typed, reason: "notSaved" });
         const now = r.latest.current;
+        offerTypedSince(r, now.draft, typed, now.base, "notSaved");
         r.latest.current = { ...now, draft: now.base };
         if (!r.mounted.current) return;
         r.setDraft(now.base);

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LOST_DRAFT_KEY } from "../scheduled-jobs/lost-draft";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
+import { JobSourceChangedError } from "../scheduled-jobs/schedule";
 import { useInstructionDraft } from "./use-instruction-draft";
 import type { ScheduledJob } from "../scheduled-jobs/types";
 
@@ -56,5 +57,19 @@ describe("useInstructionDraft — lost texts add no render of their own", () => 
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("useInstructionDraft — a save refused by a portfolio switch (§816)", () => {
+  it("offers both the refused text and what was typed while it was in flight, and resets the field", async () => {
+    let reject: (e: unknown) => void = () => {};
+    const onUpdate = vi.fn(() => new Promise<void>((_, rej) => { reject = rej; }));
+    const { result } = renderHook(() => useInstructionDraft(job(), onUpdate));
+    act(() => result.current.onChange("first"));
+    act(() => result.current.onBlur()); // the save of "first" is in flight
+    act(() => result.current.onChange("first, then more"));
+    await act(async () => { reject(new JobSourceChangedError()); });
+    expect(result.current.lostText).toBe("first, then more\n\nfirst");
+    expect(result.current.draft).toBe("b");
   });
 });
