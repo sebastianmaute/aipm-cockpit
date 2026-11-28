@@ -657,11 +657,13 @@ describe("ScheduledJobsSection — a press answers the version shown, and waits 
     store.fail = false;
   }
   const LOST = "aipm-cockpit:scheduled-job-lost-draft";
+  /** Kept texts are per portfolio (§816): the job's key within this file's portfolio. */
+  const LOST_ID = `${SCOPE}|${KEY}`;
   const seedLost = (...entries: { text: string; reason: "dropped" | "notSaved" }[]) =>
-    sessionStorage.setItem(LOST, JSON.stringify({ [KEY]: entries }));
+    sessionStorage.setItem(LOST, JSON.stringify({ [LOST_ID]: entries }));
   const lostEntries = (): unknown => {
     const raw = sessionStorage.getItem(LOST);
-    return raw === null ? null : (JSON.parse(raw) as Record<string, unknown>)[KEY] ?? null;
+    return raw === null ? null : (JSON.parse(raw) as Record<string, unknown>)[LOST_ID] ?? null;
   };
   const lostText = () => screen.queryByRole("textbox", { name: `${t("en-US", "scheduledJobLostText")} – Daily risks` });
   const dismiss = () => screen.getByRole("button", { name: t("en-US", "scheduledJobLostTextDismissNamed", "Daily risks") });
@@ -1118,7 +1120,7 @@ describe("ScheduledJobsSection — a press answers the version shown, and waits 
       if (k === LOST && !injected) {
         // Another write lands right after the row's first read (no listener is told: it is not subscribed yet).
         injected = true;
-        Storage.prototype.setItem.call(this, LOST, JSON.stringify({ [KEY]: [{ text: "gap", reason: "notSaved" }, { text: "cd", reason: "dropped" }] }));
+        Storage.prototype.setItem.call(this, LOST, JSON.stringify({ [LOST_ID]: [{ text: "gap", reason: "notSaved" }, { text: "cd", reason: "dropped" }] }));
       }
       return value;
     });
@@ -1131,7 +1133,7 @@ describe("ScheduledJobsSection — a press answers the version shown, and waits 
     }
     expect((lostText() as HTMLTextAreaElement).value.split("\n\n").sort()).toEqual(["cd", "gap"]);
     // A text written without telling anyone is not shown; Dismiss leaves it.
-    sessionStorage.setItem(LOST, JSON.stringify({ [KEY]: [{ text: "unseen", reason: "dropped" }, { text: "gap", reason: "notSaved" }, { text: "cd", reason: "dropped" }] }));
+    sessionStorage.setItem(LOST, JSON.stringify({ [LOST_ID]: [{ text: "unseen", reason: "dropped" }, { text: "gap", reason: "notSaved" }, { text: "cd", reason: "dropped" }] }));
     await user.click(dismiss());
     expect(lostText()).toBeNull();
     expect(lostEntries()).toEqual([{ text: "unseen", reason: "dropped" }]);
@@ -1190,7 +1192,7 @@ describe("ScheduledJobsSection — a press answers the version shown, and waits 
     show();
     await screen.findByText(t("en-US", "scheduledJobDraftDropped"));
     const { removeLostTexts } = await import("../scheduled-jobs/lost-draft");
-    await act(async () => { removeLostTexts(KEY, ["cd"]); });
+    await act(async () => { removeLostTexts(LOST_ID, ["cd"]); });
     expect(lostText()).toBeNull();
     expect(screen.queryByText(t("en-US", "scheduledJobDraftDropped"))).toBeNull();
   });

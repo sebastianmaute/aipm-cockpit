@@ -160,7 +160,7 @@ export function JobRow({
   scope,
 }: JobRowProps) {
   const [expanded, setExpanded] = useState(false);
-  const instruction = useInstructionDraft(job, onUpdate);
+  const instruction = useInstructionDraft(job, onUpdate, scope);
   const fieldId = useId();
   const projectSelectId = useId();
   const hasKey = job.key !== null;

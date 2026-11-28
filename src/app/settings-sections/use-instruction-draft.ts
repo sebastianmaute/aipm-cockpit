@@ -10,6 +10,7 @@ import type { UpdateJobOptions, UseScheduledJobsResult } from "../use-scheduled-
 import { JobChangedError, JobGoneError, JobNotEditableError, JobSourceChangedError, jobSaveId } from "../scheduled-jobs/schedule";
 import {
   addLostText, peekLostDrafts, removeLostTexts, subscribeLostTexts, withLostDraft, type LostText,
+  lostDraftId,
 } from "../scheduled-jobs/lost-draft";
 
 /** The fields `updateJob` accepts — exactly its patch type, so a row can never write a project or key. */
@@ -238,9 +239,10 @@ function withMissing(list: readonly LostText[], kept: readonly LostText[]): read
  *  follows every change it is told of — including a text a closed editor lost after this row mounted. A text the job
  *  holds is removed; a successful save removes only the texts equal to what it saved; Dismiss removes the texts shown.
  *  A job turned foreign keeps none for later. A job without a key never has a draft here: its field is read-only. */
-export function useInstructionDraft(job: ScheduledJob, onUpdate: JobUpdate) {
+/** `scope` is the portfolio the row's list was read from (`acceptanceScope`): kept texts are per portfolio. */
+export function useInstructionDraft(job: ScheduledJob, onUpdate: JobUpdate, scope: string) {
   const stored = job.instruction ?? "";
-  const saveId = jobSaveId(job);
+  const saveId = lostDraftId(scope, jobSaveId(job));
   const foreign = job.foreign !== undefined;
   // A state updater (not useReducer): an update that changes nothing bails out before rendering at all.
   const [{ lost, status }, setLostAndStatus] = useState((): LostAndStatus => {

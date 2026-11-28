@@ -786,3 +786,22 @@ describe("§817: a key minted here is forgotten once no job carries it", () => {
     expect(stored()[0].name).toBe("Edited");
   });
 });
+
+describe("§816: kept instruction texts are forgotten per portfolio", () => {
+  const JOBS_KEY = "aipm-cockpit:scheduled-jobs";
+  const LOST = "aipm-cockpit:scheduled-job-lost-draft";
+  beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
+
+  it("deleting a job here forgets the texts kept for it in this portfolio, and only those", async () => {
+    localStorage.setItem(JOBS_KEY, JSON.stringify([{
+      id: 1, name: "J", type: "portfolioAnalysis", cadence: dailyCadence, enabled: true,
+      projectId: "p1", timeZone: "UTC", key: "key-1", instruction: "b", lastRunAt: null, history: [],
+    }]));
+    const kept = [{ text: "t", reason: "notSaved" }];
+    sessionStorage.setItem(LOST, JSON.stringify({ [`${SCOPE}|key-1`]: kept, ["https://clone.example|key-1"]: kept }));
+    const { result } = renderHook(() => useScheduledJobs({ config: null }));
+    await waitFor(() => expect(result.current.jobs).toHaveLength(1));
+    await act(async () => { await result.current.deleteJob(1, "key-1"); });
+    expect(Object.keys(JSON.parse(sessionStorage.getItem(LOST) ?? "{}"))).toEqual(["https://clone.example|key-1"]);
+  });
+});

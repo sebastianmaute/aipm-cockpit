@@ -17,7 +17,7 @@ import { loadScheduledJobs, saveScheduledJobs } from "./scheduled-jobs-store";
 import {
   appendRun, JobChangedError, JobGoneError, JobNotEditableError, JobSourceChangedError, jobSaveId, normalizeJobFields,
 } from "./scheduled-jobs/schedule";
-import { forgetLostDraft } from "./scheduled-jobs/lost-draft";
+import { forgetLostDraft, lostDraftId } from "./scheduled-jobs/lost-draft";
 import type {
   JobCadence, ScheduledJob, ScheduledJobRun,
 } from "./scheduled-jobs/types";
@@ -231,7 +231,7 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
       // A job this tab showed from the same backend and now gone was deleted elsewhere: forget any text kept for it.
       if (jobsSourceRef.current === backendOf(config)) {
         const keys = new Set(list.map((j) => j.key));
-        for (const gone of jobsRef.current) if (gone.key !== null && !keys.has(gone.key)) forgetLostDraft(jobSaveId(gone));
+        for (const gone of jobsRef.current) if (gone.key !== null && !keys.has(gone.key)) forgetLostDraft(lostDraftId(scope, jobSaveId(gone)));
       }
       // §818 — and forget this device's answers to jobs the portfolio no longer holds (never on an empty read, which
       // still rewrites any instruction text an earlier version stored as its hash).
@@ -452,7 +452,7 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
     }, (backend) => {
       if (typeof removedKey === "string") forgetJob(removedKey, acceptanceScope(backend));
     }, source).then(() => {
-      forgetLostDraft(jobSaveId({ id, key: removedKey ?? key ?? null }));
+      forgetLostDraft(lostDraftId(acceptanceScope(source ?? null), jobSaveId({ id, key: removedKey ?? key ?? null })));
     });
     return trackSave(jobSaveId(displayed ?? { id, key: key ?? null }), write);
   }, [mutate, trackSave, resolveKey]);
