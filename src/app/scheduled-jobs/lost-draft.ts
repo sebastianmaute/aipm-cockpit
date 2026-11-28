@@ -1,7 +1,7 @@
 // src/app/scheduled-jobs/lost-draft.ts — instruction text this tab could not save: a save refused because the job
 // changed elsewhere, or a closing save that failed after the editor had closed. Kept per tab in sessionStorage, keyed
-// by `lostDraftId` (the portfolio and the job's `jobSaveId`), up to `MAX_LOST_DRAFTS` texts per job (newest first), and offered read-only for copying while the
-// job's row is mounted. Never put back into a job. Texts are added and removed ONE AT A TIME (never a whole list
+// by `lostDraftId` (the portfolio and the job's `jobSaveId`), up to `MAX_LOST_DRAFTS` texts per job (newest first),
+// and offered read-only for copying while the job's row is mounted. Never put back into a job. Texts are added and removed ONE AT A TIME (never a whole list
 // written over another), and every change is told to `subscribeLostTexts` listeners, so an open row picks up a text a
 // closed editor lost after it mounted. Every storage access is guarded: a storage that cannot be used keeps nothing,
 // but listeners are still told.

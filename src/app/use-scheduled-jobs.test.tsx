@@ -761,7 +761,9 @@ describe("§817: a key minted here is forgotten once no job carries it", () => {
     await waitFor(() => expect(result.current.jobs).toHaveLength(1));
     await act(async () => { await result.current.assignProject(1, "p1", "UTC", null); });
     expect(stored()[0].key).toMatch(/\S+/);
-    // The keyless row's queued write still reaches the job it just keyed.
+    // A keyless write after the assign still reaches the job it just keyed (the record is kept while the job carries
+    // the key). A write queued while the assign is in flight is the section test "an edit made before the row starts
+    // afresh reaches the job".
     await act(async () => { await result.current.updateJob(1, { name: "Renamed" }, null); });
     expect(stored()[0].name).toBe("Renamed");
 

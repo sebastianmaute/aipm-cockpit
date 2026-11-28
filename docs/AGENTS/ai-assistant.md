@@ -1758,7 +1758,7 @@
     id that has no key" — unless this hook instance just minted that job's key AND its save landed (`resolveKey`; the
     key is recorded in the assign's `afterSave`, so a failed or refused assign leaves the job keyless and `null` keeps
     meaning the keyless job), so an edit the keyless row made before it saw its key still reaches the job. The record is forgotten once no job
-    of that portfolio carries the key under its id (`forgetDeadMints`, on every list read or written), so a keyless job
+    of that portfolio carries the key under its id (`forgetDeadMints`, on every list `refresh` reads and every list a write saves; `readFresh` does not call it), so a keyless job
     an older version recreates with the same id is again the job `null` means (§817). ★★★ Every user write from a row (`updateJob`,
     `assignProject`, `deleteJob`) is bound to the backend its list was read from, captured when it is issued: one that
     RUNS after the active backend changed is refused with `JobSourceChangedError` and writes nothing — never into the
