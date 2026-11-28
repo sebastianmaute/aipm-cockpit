@@ -98,6 +98,46 @@ describe("ScheduledJobsSection — assigning a project to a legacy job", () => {
     expect(document.activeElement).toBe(after);
   });
 
+  it("focus the user moved elsewhere while the assign saved stays there (§816)", async () => {
+    store.lists.set(A.httpUrl, [job({ key: null, projectId: null, timeZone: null })]);
+    render(section(A));
+    await screen.findByRole("textbox", { name: fieldName });
+    await sleep(50);
+    const outside = document.createElement("button");
+    document.body.appendChild(outside);
+    try {
+      const release = holdLoads();
+      projectSelect().focus();
+      fireEvent.change(projectSelect(), { target: { value: "p1" } });
+      await sleep(50);
+      outside.focus(); // the user tabbed on while the save was held
+      release();
+      await sleep(250);
+      expect(listOf(A)[0].key).not.toBeNull();
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it("a switch while the assign saves never hands the focus to the other portfolio's row with the same id (§816)", async () => {
+    store.lists.set(A.httpUrl, [job({ key: null, projectId: null, timeZone: null })]);
+    store.lists.set(B.httpUrl, [job({ key: "KB" })]);
+    const { rerender } = render(section(A));
+    await screen.findByRole("textbox", { name: fieldName });
+    await sleep(50);
+    const release = holdLoads();
+    projectSelect().focus();
+    fireEvent.change(projectSelect(), { target: { value: "p1" } });
+    await sleep(50); // the assign has started and waits on its read of A
+    rerender(section(B));
+    release();
+    await sleep(300);
+    expect(listOf(A)[0].key).not.toBeNull(); // the assign landed in A
+    expect(listOf(B)[0].key).toBe("KB");
+    expect(document.activeElement).not.toBe(projectSelect()); // B's row did not take the focus
+  });
+
   it("an edit made before the row starts afresh reaches the job (no 'deleted' notice, nothing dropped)", async () => {
     store.lists.set(A.httpUrl, [job({ key: null, projectId: null, timeZone: null })]);
     render(section(A));

@@ -124,8 +124,9 @@ export function ScheduledJobsSection({ lang, settings, onChange, config }: Sched
   // A job deleted on another device leaves no row to speak in: the section's status region says so instead.
   const [deletedElsewhere, setDeletedElsewhere] = useState(false);
   // The legacy job whose project was just assigned here: its row starts afresh (the key it is given is part of the row
-  // key), and the new row puts focus back on its project select.
-  const [focusProjectOf, setFocusProjectOf] = useState<number | null>(null);
+  // key), and the new row puts focus back on its project select. Per portfolio as well as id: ids collide across
+  // portfolios, so a switch while the assign is in flight must not hand the focus to another portfolio's row (§816).
+  const [focusProjectOf, setFocusProjectOf] = useState<{ id: number; scope: string } | null>(null);
   // An edit of a job a newer version rewrote (it cannot be edited here any more) is not a connection failure either.
   const [editedByNewer, setEditedByNewer] = useState(false);
   // A row edit (other than the instruction, which keeps its text) refused because the portfolio was switched first.
@@ -328,12 +329,13 @@ export function ScheduledJobsSection({ lang, settings, onChange, config }: Sched
                       const write = assignProject(id, projectId, timeZone, job.key);
                       if (job.key === null) {
                         // Minting the key starts the row afresh: its project select takes keyboard focus back on mount.
-                        setFocusProjectOf(id);
-                        write.catch(() => setFocusProjectOf((f) => (f === id ? null : f)));
+                        const request = { id, scope };
+                        setFocusProjectOf(request);
+                        write.catch(() => setFocusProjectOf((f) => (f === request ? null : f)));
                       }
                       track(write);
                     }}
-                    focusProjectOnMount={focusProjectOf === job.id}
+                    focusProjectOnMount={focusProjectOf !== null && focusProjectOf.id === job.id && focusProjectOf.scope === scope}
                     scope={scope}
                     onProjectFocused={() => setFocusProjectOf(null)}
                     onDelete={(id) => track(deleteJob(id, job.key))}
