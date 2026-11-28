@@ -2,7 +2,7 @@
 
 // src/app/settings-sections/scheduled-job-acceptance-line.tsx — a scheduled job's acceptance on this device: the status,
 // ONE Accept / Stop button, "Not on this device", and the press guard that makes a press answer only what it was
-// pressed on. Extracted from scheduled-job-row.tsx unchanged.
+// pressed on. Extracted from scheduled-job-row.tsx; the two answer buttons share `AnswerButton` (§819).
 import { type RefObject, useRef, useState } from "react";
 import { type Lang, t, type TranslationKey } from "../i18n";
 import type { ScheduledJob } from "../scheduled-jobs/types";

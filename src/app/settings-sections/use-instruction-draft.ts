@@ -84,7 +84,7 @@ interface FailedSave {
   offer: (text: LostText) => void;
 }
 
-/** The save wrote: the draft is the stored text now, and no longer lost. */
+/** The save wrote: `typed` is the stored text now (`base`), and no longer lost. */
 function onSaved(r: DraftRefs, typed: string): void {
   r.latest.current = { ...r.latest.current, base: typed };
   r.savedLost(typed);
