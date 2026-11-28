@@ -2,8 +2,9 @@
 // repo/license links, and the Version-popover highlight keys.
 // Per-version history lives in CHANGELOG.md (repo root) — the authoritative
 // changelog. APP_BUILD_DATE is the date of the last build.
-export const APP_VERSION = "1.21.1";
-export const APP_BUILD_DATE = "2026-11-17"; // 1.21.1: a release fix — 1.21.0 was tagged but never published, because GitHub's SBOM attestation refused the release's SBOM for lacking a serial number; 1.21.1 ships 1.21.0's changes with an SBOM that carries one, and the release check now refuses an SBOM without it (French)
+export const APP_VERSION = "1.22.0";
+export const APP_BUILD_DATE = "2026-11-28"; // 1.22.0: a feature release — a shared scheduled job runs on a device only after it is accepted there, and a device keeps a fingerprint of its answer instead of the job's text; AI requests have a 5-minute time limit and retry a rate limit or overload, a retired or unknown model is named with a pointer to Settings, and the Activity view shows which AI feature made a change and opens the chat behind it; undoing an Optimize with AI work breakdown removes the tasks it created; the Gantt chart, the RACI matrix and the Resources views get setup checklists; Claude Sonnet 5.5 is the default model; the forecast import sends Claude only the top of the sheet without e-mail addresses, links in chat replies show where they go, and the AI data notice names everything each message sends, so everyone accepts it once more; the SignPath pipeline is gone and installers stay unsigned; update every device that shares a portfolio, since older versions still run shared jobs without asking (Flynn)
+// 1.21.1: a release fix — 1.21.0 was tagged but never published, because GitHub's SBOM attestation refused the release's SBOM for lacking a serial number; 1.21.1 ships 1.21.0's changes with an SBOM that carries one, and the release check now refuses an SBOM without it (French)
 // 1.21.0: a feature release — AI can be controlled per project and per deployment: People protection (on by default) redacts names, e-mail addresses, phone numbers and IBANs before a request leaves the browser; background AI, review of every AI write and keeping hourly rates out of the AI can each be switched off or forced on, and a deployment can switch AI off, send it through an AI gateway or restrict it to its own Anthropic organisation's keys; saved AI chats are private to their writer, encrypted and deleted after a retention period (set AIPM_AI_CHAT_RECOVERY_PUBLIC_KEY before upgrading, since no chat is saved until then); documents the AI wrote or changed, and a digest mail with an AI summary, are marked as AI-generated; AI usage counts every feature with an optional weekly cap; Claude respects absences, Plan with AI sees the project and a person's load in other projects, reassigning a task moves its planned hours, Draft with AI in the meeting report is a proposal that keeps a previous version, and Suggest RACI reads the work; every release lists what it ships, installers can be code-signed, and a public compliance pack comes in English and German; fixes close AI privacy gaps (request limits, Jira text, dictation address ranges, factory reset) and cover undo of AI project updates, bulk-edit owners, History comparison and Knowledge search; update every device that shares a database first, since older versions drop the new settings (French)
 // 1.20.1: a maintenance release — AI features need one consent, given on the AI master switch, which lists every AI feature and what it sends, and everyone is asked once; background AI needs a separate acceptance; speech-to-text dictation needs AI on and the consent; the AI sees absences only as "absent" and no e-mail addresses in its lists, inline AI edit leaves out e-mails, notes and personal fields, and history search leaves out changes to them; switching AI off or withdrawing a consent reaches every tab and window, and Help and settings texts say what the AI sends (Indridason)
 // 1.20.0: a feature release — a scheduled AI job analyses one named project, can carry its own instruction and keeps every run as a report under Portfolio → Scheduled reports; a deployment can switch integrations off with AIPM_DISABLED_INTEGRATIONS; a forecast import chooses its target bucket, Claude fills every field it can when it proposes a project, and Gantt milestones can be dragged and task bars moved from the keyboard; Add task comes first in Open Points and an absence's person is picked from a searchable list; the narrated video guides are on YouTube and linked from Help, and the top bar's bell is named for Next actions, which it opens; and fixes cover false "changed elsewhere" notices after a Turso reload, Action Center learning erased by the app's own saves, templates starting overdue, the steering report draft, six desktop flows, one-shot AI features on the newest models and saves before a project is chosen; Next.js 16.4.2, DOMPurify 3.4.17 and Zod 4.6.7 close advisories; the Monte Carlo schedule forecast stays held back; update every device that shares a portfolio, since older versions neither show nor run the new scheduled jobs (Indridason)
@@ -71,7 +72,16 @@ export const APP_BUILD_DATE = "2026-11-17"; // 1.21.1: a release fix — 1.21.0 
 // 0.282.0: TimeLog bookings are now reviewed against four optional guardrails — a per-entry cap, a daily cap, work booked on holidays or weekends, and hours beyond a person's contracted day — each surfaced as an insight rather than blocking anything (Zamyatin)
 // 0.281.0: the assistant can now read Outlook mail you attach — .msg, .eml and saved .mhtml — pulling the real text out of the message and out of the files attached to it, instead of naming them and stopping (Womack)
 /** Minor-series milestone codename (an author's surname). The
- *  1.21.x line is "French" (Tana French, Irish crime novelist, author of
+ *  1.22.x line is "Flynn" (Gillian Flynn, American crime novelist, author of
+ *  "Gone Girl", 2012), taken by the SELECTION procedure below as the first name
+ *  in the candidate list. Swept BEFORE the 1.22.0 header was written, in one run
+ *  with its controls, all word-bounded: `grep -ciw flynn CHANGELOG.md` 0, `grep -ci
+ *  '"flynn"' CHANGELOG.md` 0, the header pattern (446 named headers) 0 hits for
+ *  flynn, `git log --all --format=%s | grep -ciw flynn` 0 and 0 files in `src`.
+ *  Positive control `french` 2 in CHANGELOG.md, 2 on the header pattern and 2 in
+ *  commit subjects, negative control `zzznotaname` 0 in CHANGELOG.md and commit
+ *  subjects.
+ *  The 1.21.x line was "French" (Tana French, Irish crime novelist, author of
  *  "In the Woods", 2007, the first Dublin Murder Squad novel), taken by the
  *  SELECTION procedure below as the first name in the candidate list. Swept
  *  BEFORE the 1.21.0 header was written, in one run with its controls, all
@@ -503,7 +513,7 @@ export const APP_BUILD_DATE = "2026-11-17"; // 1.21.1: a release fix — 1.21.0 
 // version of this comment blamed the checklist for not counting it, which sends the
 // next maintainer to add an item that is already there. What failed was execution.
 // Bump BOTH together.
-export const APP_MILESTONE = "French";
+export const APP_MILESTONE = "Flynn";
 /** Version with its milestone codename for UI display, e.g. `0.39.0 "Gibson"`. */
 export const APP_VERSION_LABEL = `${APP_VERSION} "${APP_MILESTONE}"`;
 /** The app's public source repository, linked from the Version panel. */
