@@ -58,6 +58,104 @@ function offerTypedSince(r: DraftRefs, since: string, typed: string, stored: str
   r.offerLost({ text: current, reason });
 }
 
+/** The conditional save's options for one save of generation `gen`, and whether its refusal started the new
+ *  generation (as opposed to a save refused as stale). */
+function conditionalSave(r: DraftRefs, gen: number, typed: string): { options: UpdateJobOptions; startedGeneration: () => boolean } {
+  let started = false;
+  const options: UpdateJobOptions = {
+    expectInstruction: () => (gen === r.generation.current ? r.expected.current : null),
+    onWritten: () => { r.expected.current = typed; },
+    // Inside the write chain, before the next queued save is judged: a refusal of the current generation starts a new
+    // one, so no save this row queued before it can pass, however late the rejection reaches this row.
+    onRefused: () => {
+      if (gen !== r.generation.current) return;
+      r.generation.current = gen + 1;
+      started = true;
+    },
+  };
+  return { options, startedGeneration: () => started };
+}
+
+/** What a failed save's handler needs: the refs, the text it tried to save, and `offer`, which offers a text only
+ *  while no later save of the same generation (a newer text of the same edit) is pending. */
+interface FailedSave {
+  r: DraftRefs;
+  typed: string;
+  offer: (text: LostText) => void;
+}
+
+/** The save wrote: `typed` is the stored text now (`base`), and no longer lost. */
+function onSaved(r: DraftRefs, typed: string): void {
+  r.latest.current = { ...r.latest.current, base: typed };
+  r.savedLost(typed);
+  if (!r.mounted.current) return;
+  r.setBase(typed);
+  r.setStatus((st) => (st === "notSaved" ? "ok" : st));
+}
+
+/** `JobSourceChangedError`: the portfolio changed before the save ran, so nothing was written (never into the
+ *  portfolio switched to). The text is kept for copying under this job: offered again when its row next shows. Text
+ *  typed into the field while this save was in flight is offered too, since the field is reset (§816). */
+function onSourceChanged({ r, typed, offer }: FailedSave): void {
+  offer({ text: typed, reason: "notSaved" });
+  const now = r.latest.current;
+  offerTypedSince(r, now.draft, typed, now.base, "notSaved");
+  r.latest.current = { ...now, draft: now.base };
+  if (!r.mounted.current) return;
+  r.setDraft(now.base);
+  r.setStatus(() => "ok");
+}
+
+/** `JobNotEditableError`: a newer version rewrote the job. The text is offered while the row is shown, never kept for
+ *  later. */
+function onNotEditable({ r, typed, offer }: FailedSave): void {
+  offer({ text: typed, reason: "newerVersion" });
+  offerTypedSince(r, r.latest.current.draft, typed, null, "newerVersion");
+  const now = r.latest.current;
+  r.latest.current = { ...now, draft: now.base };
+  if (!r.mounted.current) return;
+  r.setDraft(now.base);
+  r.setStatus(() => "ok");
+}
+
+/** Any other failure once the editor has closed: nothing here can tell the user, so the text is kept for the next time
+ *  the row mounts. */
+function onFailedClosed({ r, typed, offer }: FailedSave, err: unknown): void {
+  offer({ text: typed, reason: err instanceof JobChangedError ? "dropped" : "notSaved" });
+  if (err instanceof JobChangedError) r.latest.current = { ...r.latest.current, draft: err.stored, base: err.stored };
+}
+
+/** `JobChangedError` while the editor is open. When this save's refusal started the new generation, another device
+ *  changed the job since this row last wrote it: drop the draft, never write over that change (the new generation
+ *  refuses every save of this row started before). Otherwise it is a save from before the refusal, refused as stale:
+ *  its text is offered too (when it is the newest of its edit), and the field follows the store only while it holds
+ *  no edit made since the refusal. */
+function onChanged({ r, typed, offer }: FailedSave, err: JobChangedError, startedGeneration: boolean): void {
+  if (startedGeneration) {
+    const since = r.latest.current.draft;
+    r.latest.current = { ...r.latest.current, draft: err.stored, base: err.stored };
+    r.setDraft(err.stored);
+    r.setBase(err.stored);
+    r.setStatus(() => "dropped");
+    offer({ text: typed, reason: "dropped" }); // read-only, to copy from
+    offerTypedSince(r, since, typed, err.stored, "dropped");
+    return;
+  }
+  offer({ text: typed, reason: "dropped" });
+  const now = r.latest.current;
+  if (now.draft.trim() !== now.base) return;
+  r.latest.current = { ...now, draft: err.stored, base: err.stored };
+  r.setDraft(err.stored);
+  r.setBase(err.stored);
+}
+
+/** Any other failure while the editor is open: the draft is kept ("not saved", while it still differs) and the next
+ *  blur retries. */
+function onNotSaved(r: DraftRefs): void {
+  const now = r.latest.current;
+  if (now.draft.trim() !== now.base) r.setStatus(() => "notSaved");
+}
+
 /** Saves the trimmed draft, unless it equals what the store will hold: the last text this row is still saving in the
  *  current refusal generation, or else the text the field showed (`base`). The save is conditional and judged when it
  *  RUNS: a save of the current generation writes only while the stored instruction is the text the field showed
@@ -65,7 +163,7 @@ function offerTypedSince(r: DraftRefs, since: string, typed: string, stored: str
  *  from an older generation is refused outright. A refusal starts a new generation inside the write chain
  *  (`onRefused`), so every save this row queued before it is refused too, and the row drops the draft and says so.
  *  The draft counts as saved only once the write succeeds: a failed save keeps it ("not saved", while it still
- *  differs) and the next blur retries. */
+ *  differs) and the next blur retries. Each outcome has its own handler above, one per error class. */
 function flushDraft(r: DraftRefs): void {
   const d = r.latest.current;
   const typed = d.draft.trim();
@@ -85,90 +183,25 @@ function flushDraft(r: DraftRefs): void {
     r.pending.current = r.pending.current.filter((p) => p !== entry);
     if (r.mounted.current) r.setHasPending(r.pending.current.length > 0);
   };
-  // Whether this save's refusal started the new generation (as opposed to a save refused as stale).
-  let startedGeneration = false;
-  const options = {
-    expectInstruction: () => (gen === r.generation.current ? r.expected.current : null),
-    onWritten: () => { r.expected.current = typed; },
-    // Inside the write chain, before the next queued save is judged: a refusal of the current generation starts a new
-    // one, so no save this row queued before it can pass, however late the rejection below reaches this row.
-    onRefused: () => {
-      if (gen !== r.generation.current) return;
-      r.generation.current = gen + 1;
-      startedGeneration = true;
-    },
-  };
+  const { options, startedGeneration } = conditionalSave(r, gen, typed);
   Promise.resolve(d.onUpdate(d.jobId, { instruction: typed === "" ? undefined : typed }, options)).then(
     () => {
       settle();
-      r.latest.current = { ...r.latest.current, base: typed };
-      r.savedLost(typed);
-      if (!r.mounted.current) return;
-      r.setBase(typed);
-      r.setStatus((st) => (st === "notSaved" ? "ok" : st));
+      onSaved(r, typed);
     },
     (err: unknown) => {
       // A later save of this generation carries a newer text of the same edit: only the newest one is offered.
       const later = r.pending.current.slice(r.pending.current.indexOf(entry) + 1);
       const offer = (text: LostText) => { if (!later.some((p) => p.gen === gen)) r.offerLost(text); };
       settle();
+      const failed: FailedSave = { r, typed, offer };
       // The job was deleted on another device: its row goes away; the section says so.
       if (err instanceof JobGoneError) return;
-      if (err instanceof JobSourceChangedError) {
-        // The portfolio changed before the save ran, so nothing was written (never into the portfolio switched to).
-        // The text is kept for copying under this job: offered again when its row next shows. Text typed into the field
-        // while this save was in flight is offered too, since the field is reset below (§816).
-        offer({ text: typed, reason: "notSaved" });
-        const now = r.latest.current;
-        offerTypedSince(r, now.draft, typed, now.base, "notSaved");
-        r.latest.current = { ...now, draft: now.base };
-        if (!r.mounted.current) return;
-        r.setDraft(now.base);
-        r.setStatus(() => "ok");
-        return;
-      }
-      if (err instanceof JobNotEditableError) {
-        // A newer version rewrote the job: the text is offered while the row is shown, never kept for later.
-        offer({ text: typed, reason: "newerVersion" });
-        offerTypedSince(r, r.latest.current.draft, typed, null, "newerVersion");
-        const now = r.latest.current;
-        r.latest.current = { ...now, draft: now.base };
-        if (!r.mounted.current) return;
-        r.setDraft(now.base);
-        r.setStatus(() => "ok");
-        return;
-      }
-      if (!r.mounted.current) {
-        // The editor has closed, so nothing here can tell the user: keep the text for the next time the row mounts.
-        offer({ text: typed, reason: err instanceof JobChangedError ? "dropped" : "notSaved" });
-        if (err instanceof JobChangedError) r.latest.current = { ...r.latest.current, draft: err.stored, base: err.stored };
-        return;
-      }
-      if (err instanceof JobChangedError) {
-        if (startedGeneration) {
-          // Another device changed the job since this row last wrote it: drop the draft, never write over that change
-          // (the new generation refuses every save of this row started before).
-          const since = r.latest.current.draft;
-          r.latest.current = { ...r.latest.current, draft: err.stored, base: err.stored };
-          r.setDraft(err.stored);
-          r.setBase(err.stored);
-          r.setStatus(() => "dropped");
-          offer({ text: typed, reason: "dropped" }); // read-only, to copy from
-          offerTypedSince(r, since, typed, err.stored, "dropped");
-          return;
-        }
-        // A save from before the refusal, refused as stale: its text is offered too (when it is the newest of its
-        // edit); the field follows the store only while it holds no edit made since the refusal.
-        offer({ text: typed, reason: "dropped" });
-        const now = r.latest.current;
-        if (now.draft.trim() !== now.base) return;
-        r.latest.current = { ...now, draft: err.stored, base: err.stored };
-        r.setDraft(err.stored);
-        r.setBase(err.stored);
-        return;
-      }
-      const now = r.latest.current;
-      if (now.draft.trim() !== now.base) r.setStatus(() => "notSaved");
+      if (err instanceof JobSourceChangedError) onSourceChanged(failed);
+      else if (err instanceof JobNotEditableError) onNotEditable(failed);
+      else if (!r.mounted.current) onFailedClosed(failed, err);
+      else if (err instanceof JobChangedError) onChanged(failed, err, startedGeneration());
+      else onNotSaved(r);
     },
   );
 }
@@ -208,6 +241,34 @@ function lostActions(latest: DraftRefs["latest"]): Pick<DraftRefs, "offerLost" |
     offerLost: (text) => addLostText(latest.current.saveId, text, { keep: !latest.current.foreign }),
     savedLost: (text) => removeLostTexts(latest.current.saveId, [text]),
   };
+}
+
+/** The refs a draft save needs, with the two lost-text writes added. */
+function draftRefs(core: Omit<DraftRefs, "offerLost" | "savedLost">): DraftRefs {
+  return { ...core, ...lostActions(core.latest) };
+}
+
+/** Follows every change to a keyed job's lost texts, one text at a time (never a whole list written over another).
+ *  Subscribing also reads what is kept now, so a text kept between the first render's read and this effect is shown. */
+function useFollowLostTexts(saveId: string, setLost: (update: LostUpdate) => void, removeLost: (update: LostUpdate) => void): void {
+  useEffect(() => {
+    const stop = subscribeLostTexts((id, change) => {
+      if (id !== saveId) return;
+      if ("added" in change) {
+        const { added } = change;
+        setLost((prev) => (prev[0]?.text === added.text && prev[0]?.reason === added.reason ? prev : withLostDraft(prev, added)));
+        return;
+      }
+      if ("kept" in change) {
+        const { kept } = change;
+        setLost((prev) => withMissing(prev, kept));
+        return;
+      }
+      const removed = change.removed;
+      removeLost((prev) => (removed === "all" ? (prev.length === 0 ? prev : []) : withoutTexts(prev, removed)));
+    }, saveId);
+    return stop;
+  }, [saveId, setLost, removeLost]);
 }
 
 /** `list` without the texts equal (trimmed) to any of `texts` — the same array when none is there (no render). */
@@ -290,35 +351,13 @@ export function useInstructionDraft(job: ScheduledJob, onUpdate: JobUpdate, scop
   useEffect(() => {
     removeLostTexts(saveId, [stored]);
   }, [saveId, stored]);
-  // Follow every change to a keyed job's lost texts, one text at a time (never a whole list written over another).
-  // Subscribing also reads what is kept now, so a text kept between the first render's read and this effect is shown.
-  useEffect(() => {
-    const stop = subscribeLostTexts((id, change) => {
-      if (id !== saveId) return;
-      if ("added" in change) {
-        const { added } = change;
-        setLost((prev) => (prev[0]?.text === added.text && prev[0]?.reason === added.reason ? prev : withLostDraft(prev, added)));
-        return;
-      }
-      if ("kept" in change) {
-        const { kept } = change;
-        setLost((prev) => withMissing(prev, kept));
-        return;
-      }
-      const removed = change.removed;
-      removeLost((prev) => (removed === "all" ? (prev.length === 0 ? prev : []) : withoutTexts(prev, removed)));
-    }, saveId);
-    return stop;
-  }, [saveId, setLost, removeLost]);
-  const refs = (): DraftRefs => ({
-    latest, pending, expected, generation, mounted, setStatus, setDraft, setBase, setHasPending, ...lostActions(latest),
-  });
+  useFollowLostTexts(saveId, setLost, removeLost);
+  const refs = (): DraftRefs =>
+    draftRefs({ latest, pending, expected, generation, mounted, setStatus, setDraft, setBase, setHasPending });
   // Mount and unmount only: the setters are stable (`useCallback` over a state setter).
   useEffect(() => {
     mounted.current = true;
-    const unmountRefs: DraftRefs = {
-      latest, pending, expected, generation, mounted, setStatus, setDraft, setBase, setHasPending, ...lostActions(latest),
-    };
+    const unmountRefs = draftRefs({ latest, pending, expected, generation, mounted, setStatus, setDraft, setBase, setHasPending });
     return () => {
       mounted.current = false;
       flushDraft(unmountRefs);

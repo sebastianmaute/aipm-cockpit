@@ -2,8 +2,8 @@
 
 // src/app/settings-sections/scheduled-job-acceptance-line.tsx — a scheduled job's acceptance on this device: the status,
 // ONE Accept / Stop button, "Not on this device", and the press guard that makes a press answer only what it was
-// pressed on. Extracted from scheduled-job-row.tsx unchanged.
-import { useRef, useState } from "react";
+// pressed on. Extracted from scheduled-job-row.tsx; the two answer buttons share `AnswerButton` (§819).
+import { type RefObject, useRef, useState } from "react";
 import { type Lang, t, type TranslationKey } from "../i18n";
 import type { ScheduledJob } from "../scheduled-jobs/types";
 import { Button } from "../button";
@@ -99,6 +99,87 @@ function keepFocus(e: { preventDefault: () => void }): void {
   e.preventDefault();
 }
 
+/** One answer button (Accept / Stop, or Not on this device). Its press guard stays with the line, which owns both
+ *  guards whether or not the button is shown. A click answers only after the press check: a held key's repeat or a
+ *  pending answer does nothing; a press the job changed under is ignored and the line says so (`setPressIgnored`),
+ *  unless the button visibly could not be used for the whole press. */
+function AnswerButton({
+  buttonRef,
+  variant,
+  guard,
+  now,
+  pending,
+  unusable,
+  blockedLabel,
+  name,
+  label,
+  setPressIgnored,
+  onAnswer,
+}: {
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  variant: "primary" | "secondary";
+  guard: ReturnType<typeof usePressGuard>;
+  now: PressSnapshot;
+  pending: boolean;
+  unusable: boolean;
+  /** "Saving…" or "Not saved" while the buttons cannot answer, else null. */
+  blockedLabel: string | null;
+  name: string;
+  label: string;
+  setPressIgnored: (ignored: boolean) => void;
+  onAnswer: () => void;
+}) {
+  return (
+    <Button
+      ref={buttonRef}
+      variant={variant}
+      size="xs"
+      // aria-disabled, never `disabled`: a disabled button drops keyboard focus.
+      aria-disabled={unusable ? true : undefined}
+      className="aria-disabled:cursor-wait aria-disabled:opacity-50"
+      onMouseDown={keepFocus}
+      {...guard.handlers}
+      onClick={() => {
+        const press = guard.takePress();
+        if (pending || guard.isRepeat()) return;
+        if (!pressStillValid(press, now)) {
+          if (!ignoredSilently(press, now)) setPressIgnored(true);
+          return;
+        }
+        setPressIgnored(false);
+        onAnswer();
+      }}
+      // The visible "Saving…" is part of the name (label in name), and the name stays unique in the row.
+      aria-label={blockedLabel !== null ? `${blockedLabel} ${name}` : name}
+    >
+      {blockedLabel ?? label}
+    </Button>
+  );
+}
+
+/** The notice a draft status shows, if any. */
+function draftNoticeOf(draftStatus: DraftStatus): AcceptNotice | null {
+  if (draftStatus === "notSaved") return "changeNotSaved";
+  if (draftStatus === "dropped") return "draftDropped";
+  if (draftStatus === "lostNotSaved") return "lostNotSaved";
+  return null;
+}
+
+/** The status text for a decided job, if any: a version this tab saved itself reads "changed here", never "changed on
+ *  another device". */
+function statusKeyOf(decided: keyof typeof ACCEPTANCE_STATUS_KEY | null, editedHere: boolean): TranslationKey | null {
+  if (decided === null) return null;
+  if (editedHere) return decided === "changed" ? "scheduledJobChangedHere" : "scheduledJobChangedHereStopped";
+  return ACCEPTANCE_STATUS_KEY[decided];
+}
+
+/** Where the job was made, as shown: here, on a named device, or nothing. A device with no stored label cannot have
+ *  created the job; peeking never writes during render. */
+function createdTextOf(lang: Lang, job: ScheduledJob): string | null {
+  if (job.createdBy === undefined) return null;
+  return job.createdBy === peekDeviceLabel() ? t(lang, "scheduledJobCreatedHere") : t(lang, "scheduledJobCreatedOn", job.createdBy);
+}
+
 /** Whether this device accepted the job, with ONE Accept / Stop button (so focus survives the switch) and where the job was made. Local only: nothing is written to the store. */
 export function AcceptanceLine({
   lang,
@@ -146,13 +227,7 @@ export function AcceptanceLine({
   const decided = state === "cannot-run" || job.projectId === null ? null : state;
   // An Accept notice never sits beside "Accepted on this device".
   // A failed Stop is shown even then: the job is still accepted precisely because the Stop did not land.
-  const draftNotice: AcceptNotice | null = notSaved
-    ? "changeNotSaved"
-    : draftStatus === "dropped"
-      ? "draftDropped"
-      : draftStatus === "lostNotSaved"
-        ? "lostNotSaved"
-        : null;
+  const draftNotice = draftNoticeOf(draftStatus);
   // Draft notices outrank an ignored press, which is stale once the job's version or the draft changed.
   const pressContext = `${jobFingerprint(job)}|${draftStatus}`;
   const [seenPressContext, setSeenPressContext] = useState(pressContext);
@@ -163,13 +238,7 @@ export function AcceptanceLine({
   const shown: AcceptNotice | null = stopFailed
     ? "saveFailed"
     : draftNotice ?? (pressIgnored ? "pressIgnored" : decided === "accepted" ? null : notice);
-  // A device with no stored label cannot have created the job; peeking never writes during render.
-  const createdText =
-    job.createdBy === undefined
-      ? null
-      : job.createdBy === peekDeviceLabel()
-        ? t(lang, "scheduledJobCreatedHere")
-        : t(lang, "scheduledJobCreatedOn", job.createdBy);
+  const createdText = createdTextOf(lang, job);
   const accepted = decided === "accepted";
   const mainNow: PressSnapshot = { action: accepted ? "stop" : "accept", fingerprint, saving: blocked };
   const declineNow: PressSnapshot = { action: "decline", fingerprint, saving: blocked };
@@ -179,11 +248,7 @@ export function AcceptanceLine({
   // "Changed on another device" never describes the version this tab saved (display only); a stopped job is never
   // asked to be accepted "again".
   const editedHere = (decided === "changed" || decided === "declined-changed") && isEditedHere(job, scope);
-  const statusKey: TranslationKey | null = decided === null
-    ? null
-    : editedHere
-      ? (decided === "changed" ? "scheduledJobChangedHere" : "scheduledJobChangedHereStopped")
-      : ACCEPTANCE_STATUS_KEY[decided];
+  const statusKey = statusKeyOf(decided, editedHere);
   const mainName = t(lang, accepted ? "scheduledJobStopNamed" : "scheduledJobAcceptNamed", token);
   const declineName = t(lang, "scheduledJobDeclineNamed", token);
   const hasLine = decided !== null || createdText !== null;
@@ -195,52 +260,39 @@ export function AcceptanceLine({
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {statusKey !== null && <span>{t(lang, statusKey)}</span>}
           {decided !== null && (
-            <Button
-              ref={mainRef}
+            <AnswerButton
+              buttonRef={mainRef}
               // A switched-off job is not about to run, so its Accept is not the page's call to action.
               variant={accepted || !job.enabled ? "secondary" : "primary"}
-              size="xs"
-              // aria-disabled, never `disabled`: a disabled button drops keyboard focus.
-              aria-disabled={unusable ? true : undefined}
-              className="aria-disabled:cursor-wait aria-disabled:opacity-50"
-              onMouseDown={keepFocus}
-              {...mainGuard.handlers}
-              onClick={() => {
-                const press = mainGuard.takePress();
-                if (pending || mainGuard.isRepeat()) return;
-                if (!pressStillValid(press, mainNow)) {
-                  if (!ignoredSilently(press, mainNow)) setPressIgnored(true);
-                  return;
-                }
-                setPressIgnored(false);
+              guard={mainGuard}
+              now={mainNow}
+              pending={pending}
+              unusable={unusable}
+              blockedLabel={blocked ? blockedLabel : null}
+              name={mainName}
+              label={t(lang, accepted ? "scheduledJobStop" : "scheduledJobAccept")}
+              setPressIgnored={setPressIgnored}
+              onAnswer={() => {
                 onNoticeClear();
                 setStopFailed(false);
                 if (accepted) setStopFailed(!declineJob(job, scope));
                 else onAccept(job);
               }}
-              // The visible "Saving…" is part of the name (label in name), and the name stays unique in the row.
-              aria-label={blocked ? `${blockedLabel} ${mainName}` : mainName}
-            >
-              {blocked ? blockedLabel : t(lang, accepted ? "scheduledJobStop" : "scheduledJobAccept")}
-            </Button>
+            />
           )}
           {(decided === "none" || decided === "changed" || decided === "declined-changed") && (
-            <Button
+            <AnswerButton
+              buttonRef={declineRef}
               variant="secondary"
-              size="xs"
-              aria-disabled={unusable ? true : undefined}
-              className="aria-disabled:cursor-wait aria-disabled:opacity-50"
-              ref={declineRef}
-              onMouseDown={keepFocus}
-              {...declineGuard.handlers}
-              onClick={() => {
-                const press = declineGuard.takePress();
-                if (pending || declineGuard.isRepeat()) return;
-                if (!pressStillValid(press, declineNow)) {
-                  if (!ignoredSilently(press, declineNow)) setPressIgnored(true);
-                  return;
-                }
-                setPressIgnored(false);
+              guard={declineGuard}
+              now={declineNow}
+              pending={pending}
+              unusable={unusable}
+              blockedLabel={blocked ? blockedLabel : null}
+              name={declineName}
+              label={t(lang, "scheduledJobDecline")}
+              setPressIgnored={setPressIgnored}
+              onAnswer={() => {
                 // Only a focused button hands focus on (a keyboard press); a mouse press left focus where it was.
                 const hadFocus = document.activeElement === declineRef.current;
                 onNoticeClear();
@@ -249,10 +301,7 @@ export function AcceptanceLine({
                 // The button is about to unmount: the main one (same element, now reading Accept) takes focus.
                 if (declined && hadFocus) mainRef.current?.focus();
               }}
-              aria-label={blocked ? `${blockedLabel} ${declineName}` : declineName}
-            >
-              {blocked ? blockedLabel : t(lang, "scheduledJobDecline")}
-            </Button>
+            />
           )}
           {createdText !== null && <span>{createdText}</span>}
         </div>
