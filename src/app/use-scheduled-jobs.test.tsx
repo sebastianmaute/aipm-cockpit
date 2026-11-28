@@ -2,7 +2,7 @@
 import { StrictMode } from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
-import { useScheduledJobs } from "./use-scheduled-jobs";
+import { forgetDeadMints, useScheduledJobs } from "./use-scheduled-jobs";
 import { JobNotEditableError } from "./scheduled-jobs/schedule";
 import {
   __resetEditedHereForTests, ACCEPTANCE_KEY, acceptanceState, acceptJob, declineJob, isAcceptedHere, isEditedHere, storedAcceptanceEntry,
@@ -736,5 +736,53 @@ describe("§818: a successful read forgets answers to jobs the portfolio no long
     const { result } = renderHook(() => useScheduledJobs({ config: null }));
     await waitFor(() => expect(result.current.ready).toBe(true));
     expect(Object.keys(answers())).toEqual([`${SCOPE}|key-gone`]);
+  });
+});
+
+describe("§817: a key minted here is forgotten once no job carries it", () => {
+  const JOBS_KEY = "aipm-cockpit:scheduled-jobs";
+  const legacy = { id: 1, name: "Old", type: "portfolioAnalysis", cadence: dailyCadence, enabled: true, lastRunAt: null, history: [] };
+  const stored = (): Array<Record<string, unknown>> => JSON.parse(localStorage.getItem(JOBS_KEY) ?? "[]");
+  beforeEach(() => localStorage.clear());
+
+  it("forgetDeadMints keeps a key its job still carries, and drops one no job carries, only in its own portfolio", () => {
+    const minted = new Map([[":1", "k1"], [":2", "k2"], ["https://a.example:8080:2", "k2"]]);
+    const list = [{ id: 1, key: "k1" }, { id: 2, key: null }] as unknown as ScheduledJob[];
+    forgetDeadMints(minted, list, null);
+    expect([...minted.keys()]).toEqual([":1", "https://a.example:8080:2"]);
+    // A portfolio URL holds colons of its own: the id is after the LAST one.
+    forgetDeadMints(minted, list, "https://a.example:8080");
+    expect([...minted.keys()]).toEqual([":1"]);
+  });
+
+  it("after an older version recreates a keyless job with the same id, a keyless write reaches it, not the dead key", async () => {
+    localStorage.setItem(JOBS_KEY, JSON.stringify([legacy]));
+    const { result } = renderHook(() => useScheduledJobs({ config: null }));
+    await waitFor(() => expect(result.current.jobs).toHaveLength(1));
+    await act(async () => { await result.current.assignProject(1, "p1", "UTC", null); });
+    expect(stored()[0].key).toMatch(/\S+/);
+    // The keyless row's queued write still reaches the job it just keyed.
+    await act(async () => { await result.current.updateJob(1, { name: "Renamed" }, null); });
+    expect(stored()[0].name).toBe("Renamed");
+
+    // An older version deletes it and creates a keyless job that reuses id 1.
+    localStorage.setItem(JOBS_KEY, JSON.stringify([{ ...legacy, name: "Recreated" }]));
+    await act(async () => { await result.current.refresh(); });
+    await waitFor(() => expect(result.current.jobs[0].name).toBe("Recreated"));
+    await act(async () => { await result.current.updateJob(1, { name: "Edited" }, null); });
+    expect(stored()[0].name).toBe("Edited");
+  });
+
+  it("a delete made here forgets the key at once, before any re-read", async () => {
+    localStorage.setItem(JOBS_KEY, JSON.stringify([legacy]));
+    const { result } = renderHook(() => useScheduledJobs({ config: null }));
+    await waitFor(() => expect(result.current.jobs).toHaveLength(1));
+    await act(async () => { await result.current.assignProject(1, "p1", "UTC", null); });
+    const key = stored()[0].key as string;
+    await act(async () => { await result.current.deleteJob(1, key); });
+    // An older version recreates a keyless job with id 1; this tab has not re-read the list.
+    localStorage.setItem(JOBS_KEY, JSON.stringify([{ ...legacy, name: "Recreated" }]));
+    await act(async () => { await result.current.updateJob(1, { name: "Edited" }, null); });
+    expect(stored()[0].name).toBe("Edited");
   });
 });

@@ -112,6 +112,20 @@ const generationOf = (config: TursoConfig | null): number => savedGenerations.ge
 /** An edit reaches only a job this version can read: a foreign one is carried through untouched. */
 const editable = (j: ScheduledJob): boolean => j.foreign === undefined;
 
+/** §817 — forgets each key `minted` recorded for portfolio `source` that no job of `list` (a list just read from or
+ *  written to that portfolio) still carries under its id: the job was deleted, or an older version recreated a keyless
+ *  job with the same id. A later `null`-key write then means "the job with no key" again, not a dead key (which would
+ *  read as "deleted on another device"). A record whose job still carries the key is kept, so a write the row queued
+ *  before it saw its key still reaches the job. */
+export function forgetDeadMints(minted: Map<string, string>, list: readonly ScheduledJob[], source: string | null): void {
+  for (const [k, key] of minted) {
+    const sep = k.lastIndexOf(":");
+    if (k.slice(0, sep) !== (source ?? "")) continue;
+    const id = Number(k.slice(sep + 1));
+    if (!list.some((j) => j.id === id && j.key === key)) minted.delete(k);
+  }
+}
+
 /** The job a keyed write means: same id, and — when the caller knows it — the same permanent key (`null`: a job with
  *  no key, so a write meant for a keyless job never reaches another job that now holds its id). */
 function matches(j: ScheduledJob, id: number, key: string | null | undefined): boolean {
@@ -160,6 +174,9 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
   const [savingJobs, setSavingJobs] = useState<ReadonlySet<string>>(new Set());
   const savingCounts = useRef<ReadonlyMap<string, number>>(new Map());
   const cfgRef = useRef(config);
+  // The keys this instance minted (assigning a project to a legacy job), by portfolio and id: a write from that job's
+  // row made before the row saw its new key (it still says `null`) means that job, not "a job with no key".
+  const mintedRef = useRef(new Map<string, string>());
   const mountedRef = useRef(true);
   const retriesRef = useRef(0);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -220,6 +237,7 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
       // still rewrites any instruction text an earlier version stored as its hash).
       const liveKeys = list.length > 0 ? new Set(list.flatMap((j) => (j.key === null ? [] : [j.key]))) : null;
       pruneAnswers(scope, liveKeys, answeredBefore);
+      forgetDeadMints(mintedRef.current, list, backendOf(config));
       setJobs(list);
       setJobsSource(backendOf(config));
       setFailedSource(undefined);
@@ -269,9 +287,6 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
     return () => { instances.delete(reread); };
   }, [refresh]);
 
-  // The keys this instance minted (assigning a project to a legacy job), by portfolio and id: a write from that job's
-  // row made before the row saw its new key (it still says `null`) means that job, not "a job with no key".
-  const mintedRef = useRef(new Map<string, string>());
   const resolveKey = useCallback(
     (key: string | null | undefined, source: string | null | undefined, id: number): string | null | undefined =>
       key === null ? (mintedRef.current.get(`${source ?? ""}:${id}`) ?? null) : key,
@@ -294,6 +309,7 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
         await saveScheduledJobs(config, next);
         savedGenerations.set(backendOf(config), generationOf(config) + 1);
         onSaved?.(backendOf(config)); // before the new list renders, so the row reads it with the new list
+        forgetDeadMints(mintedRef.current, next, backendOf(config));
         if (mountedRef.current && backendOf(cfgRef.current) === backendOf(config)) { setJobs(next); setJobsSource(backendOf(config)); }
         for (const reread of instances) if (reread !== rereadRef.current) reread();
       });
