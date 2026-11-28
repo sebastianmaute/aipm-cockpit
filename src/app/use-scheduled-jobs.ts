@@ -10,7 +10,7 @@
 // and a write tells every other mounted instance to re-read the store: a job made
 // in Settings reaches the runner, and a run the runner records shows in Settings.
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getDeviceLabel } from "./device-label";
 import { acceptanceScope, acceptJob, answerKeysOf, forgetJob, jobFingerprint, markEditedHere, pruneAnswers } from "./scheduled-job-acceptance";
 import { loadScheduledJobs, saveScheduledJobs } from "./scheduled-jobs-store";
@@ -186,7 +186,9 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
   useEffect(() => { jobsRef.current = jobs; }, [jobs]);
   const jobsSourceRef = useRef<string | null | undefined>(undefined);
   useEffect(() => { jobsSourceRef.current = jobsSource; }, [jobsSource]);
-  useEffect(() => { cfgRef.current = config; }, [config]);
+  // A layout effect, so a write or read started from the commit that applies a switch (a layout effect, or an event
+  // handled before passive effects ran) uses the new backend, as the section's own `activeBackendRef` does (§816).
+  useLayoutEffect(() => { cfgRef.current = config; }, [config]);
   // ★★ Re-set on mount, not merely cleared on unmount. React StrictMode mounts,
   //    unmounts and remounts in development (Next 16 defaults reactStrictMode to
   //    true), so a cleanup-only guard is permanently false after that first cycle
