@@ -129,6 +129,9 @@ export function ScheduledJobsSection({ lang, settings, onChange, config }: Sched
   // key), and the new row puts focus back on its project select. Per portfolio as well as id: ids collide across
   // portfolios, so a switch while the assign is in flight must not hand the focus to another portfolio's row (§816).
   const [focusProjectOf, setFocusProjectOf] = useState<{ id: number; scope: string } | null>(null);
+  // A request whose portfolio is no longer the one on screen is dropped (render-time reconcile), so switching back
+  // later never pulls focus to that row.
+  if (focusProjectOf !== null && focusProjectOf.scope !== scope) setFocusProjectOf(null);
   // An edit of a job a newer version rewrote (it cannot be edited here any more) is not a connection failure either.
   const [editedByNewer, setEditedByNewer] = useState(false);
   // A row edit (other than the instruction, which keeps its text) refused because the portfolio was switched first.

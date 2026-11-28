@@ -1748,7 +1748,8 @@
     and the draft hook has no keyless branch (its `id:N` save id is never written). Assigning a project gives the
     job its key, and the row then starts afresh with an editable field; the section then puts keyboard focus back on the
     new row's project select (`focusProjectOnMount`), so assigning with the keyboard does not drop focus to the page.
-    The request names the portfolio as well as the id (ids collide across portfolios), and the fresh row takes focus
+    The request names the portfolio as well as the id (ids collide across portfolios) and is dropped once another
+    portfolio is on screen, and the fresh row takes focus
     only from the page, so focus the user moved elsewhere while the assign saved stays there (§816).
     ★★ The section keys each row by portfolio (the backend the list was read from, `jobsSource`), id and permanent
     key, so a portfolio switch, an id reused for another job, or a key given to a legacy job (here or on another
