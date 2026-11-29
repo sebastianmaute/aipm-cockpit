@@ -22,6 +22,7 @@ export const SPDX_LICENCE_IDS = [
   "BSD-3-Clause",
   "CC-BY-3.0",
   "CC-BY-4.0",
+  "CC-BY-SA-4.0",
   "CC0-1.0",
   "EUPL-1.2",
   "GPL-1.0",
