@@ -10,6 +10,15 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-11-28 "Flynn"
+
+A feature release about shared scheduled jobs and steadier AI. A shared scheduled job now runs on a device only after
+it is accepted there. AI requests have a time limit and retry a rate limit or overload, a retired model is named as
+such, and the Activity view shows which AI feature made a change. The Gantt chart, the RACI matrix and the Resources
+views get setup checklists, and Claude Sonnet 5.5 is the default model. The AI data notice changed, so everyone is
+asked to accept it once more. Update every device that shares a portfolio: a device on an older version still runs
+shared scheduled jobs without asking.
+
 ### Added
 
 - **A setting to send the view's guides with each chat message.** Settings → AI Assistant → "Send the view's guides with
@@ -132,12 +141,10 @@ longer carries its own changelog comment.
   the settings no longer shows AI as available after a withdrawal. Settings → AI now offers the background consent
   only once the AI disclosure itself is accepted, and someone whose background consent was given before their
   current AI consent is asked for it again.
-
 - **A new project with AI starter content now says so in its activity log.** When you include the AI-generated
   starter content in the project wizard, the new project's log starts with one entry by the AI assistant, marked
   "AI starter content", that gives the number of items it added. Until now the log did not record it. The security
   disclaimer now says so too, and names the AI meeting-report draft among the logged changes (§815).
-
 - **Storage can no longer leave Turso in place while the project portfolio is on Turso.** Switching Settings →
   Storage from Turso to a local kind left the portfolio on Turso over a local copy, so switching or creating a project
   still went to Turso and renaming the copy renamed the Turso project. The switch now refuses and points to
