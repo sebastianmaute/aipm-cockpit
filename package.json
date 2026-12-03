@@ -128,7 +128,7 @@
   "dependencies": {
     "@azure/msal-browser": "^5.30.0",
     "@noble/hashes": "^2.4.0",
-    "@tanstack/react-virtual": "3.14.26",
+    "@tanstack/react-virtual": "3.14.28",
     "@tiptap/extension-highlight": "^3.35.0",
     "@tiptap/extension-list": "^3.35.0",
     "@tiptap/extension-subscript": "^3.35.0",
