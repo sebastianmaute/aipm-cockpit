@@ -733,7 +733,7 @@ describe("ScheduledJobsSection — a press answers the version shown, and waits 
     await loseRefusedText(user);
     store.list = [job({ instruction: "cd" })]; // the same text arrived after all
     show();
-    await screen.findByText(t("en-US", "scheduledJobNeedsOk"));
+    await findShown(t("en-US", "scheduledJobNeedsOk"));
     expect(screen.queryByText(t("en-US", "scheduledJobDraftDropped"))).toBeNull();
     expect(lostText()).toBeNull();
     expect(sessionStorage.getItem(LOST)).toBeNull();
@@ -1041,6 +1041,62 @@ describe("ScheduledJobsSection — a press answers the version shown, and waits 
     expect(lostText()).toHaveValue("ef\n\ncd");
   });
 
+  /** Renders the section outside act and resolves the moment `text` is on screen, from the DOM mutation itself, as
+   *  RTL's `findByText` can when a run is slow: React has committed, but its passive effects may not have run yet. */
+  async function showAndSeeBeforeEffects(text: string): Promise<void> {
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const before = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      show();
+      await new Promise<void>((resolve) => {
+        if (screen.queryByText(text)) { resolve(); return; }
+        const seen = new MutationObserver(() => { if (screen.queryByText(text)) { seen.disconnect(); resolve(); } });
+        seen.observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = before;
+    }
+  }
+
+  /** Lets React run the passive effects of a commit a DOM wait already saw: a row's lost-text subscription and its
+   *  mount-time cleanup are passive effects, so a test that acts on a row right after `findByText` may otherwise act
+   *  before them (it flaked in CI). */
+  const flushEffects = () => act(async () => {});
+  const findShown = async (text: string): Promise<void> => {
+    await screen.findByText(text);
+    await flushEffects();
+  };
+
+  describe("acting right after a row is first shown, before its passive effects ran", () => {
+    it("a refresh still forgets the text of a job deleted elsewhere", async () => {
+      store.list = [job({ instruction: "x" })];
+      seedLost({ text: "cd", reason: "dropped" });
+      await showAndSeeBeforeEffects(t("en-US", "scheduledJobDraftDropped"));
+      store.list = [];
+      await refocus();
+      expect(lostEntries()).toBeNull();
+    });
+
+    it("flushEffects puts the row's lost-text subscription in place", async () => {
+      store.list = [job({ instruction: "x" })];
+      seedLost({ text: "cd", reason: "dropped" });
+      await showAndSeeBeforeEffects(t("en-US", "scheduledJobDraftDropped"));
+      await flushEffects();
+      const { removeLostTexts } = await import("../scheduled-jobs/lost-draft");
+      await act(async () => { removeLostTexts(LOST_ID, ["cd"]); });
+      expect(lostText()).toBeNull();
+    });
+
+    it("flushEffects runs the row's mount-time cleanup of a kept text the job holds", async () => {
+      store.list = [job({ instruction: "cd" })];
+      seedLost({ text: "cd", reason: "dropped" });
+      await showAndSeeBeforeEffects(t("en-US", "scheduledJobNeedsOk"));
+      await flushEffects();
+      expect(sessionStorage.getItem(LOST)).toBeNull();
+    });
+  });
+
   it("a job deleted elsewhere while its text is offered leaves nothing kept", async () => {
     store.list = [job({ instruction: "x" })];
     seedLost({ text: "cd", reason: "dropped" });
@@ -1190,7 +1246,7 @@ describe("ScheduledJobsSection — a press answers the version shown, and waits 
     store.list = [job({ instruction: "x" })];
     seedLost({ text: "cd", reason: "dropped" });
     show();
-    await screen.findByText(t("en-US", "scheduledJobDraftDropped"));
+    await findShown(t("en-US", "scheduledJobDraftDropped"));
     const { removeLostTexts } = await import("../scheduled-jobs/lost-draft");
     await act(async () => { removeLostTexts(LOST_ID, ["cd"]); });
     expect(lostText()).toBeNull();
