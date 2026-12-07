@@ -2,8 +2,9 @@
 // repo/license links, and the Version-popover highlight keys.
 // Per-version history lives in CHANGELOG.md (repo root) — the authoritative
 // changelog. APP_BUILD_DATE is the date of the last build.
-export const APP_VERSION = "1.22.0";
-export const APP_BUILD_DATE = "2026-11-28"; // 1.22.0: a feature release — a shared scheduled job runs on a device only after it is accepted there, and a device keeps a fingerprint of its answer instead of the job's text; AI requests have a 5-minute time limit and retry a rate limit or overload, a retired or unknown model is named with a pointer to Settings, and the Activity view shows which AI feature made a change and, on Turso, links a chat change to its chat; undoing an Optimize with AI work breakdown removes the created tasks nothing has changed or linked since; the Gantt chart, the RACI matrix and the Resources views get setup checklists; Claude Sonnet 5.5 is the default model; the forecast import sends Claude only the top of the sheet without e-mail addresses, links in chat replies show where they go, and the AI data notice names everything each message sends, so everyone accepts it once more; the SignPath pipeline is gone and installers stay unsigned; update every device that shares a portfolio, since older versions still run shared jobs without asking (Flynn)
+export const APP_VERSION = "1.23.0";
+export const APP_BUILD_DATE = "2026-12-07"; // 1.23.0: a feature release — the Monte Carlo schedule forecast ships: Reports → Forecast gives 50/80/95 % finish dates from the project's own completed-task pace, how many tasks fit by a date, each milestone's chance of landing, What-if and saved scenarios, a target confidence and "What it would take"; a per-project switch brings simulated figures, each marked as such, to the Dashboard, milestones, Next actions, the Budget forecast, the Gantt, Trends, Reports and documents, and the AI assistant can read and explain the forecast and draft a proposal; versions before 1.20.0 drop the forecast's saved data; a scheduled job deleted on another device no longer leaves its unsaved instruction text behind; the desktop app runs Electron 45.5.0 and DOMPurify 3.5.0 is in (Munro)
+// 1.22.0: a feature release — a shared scheduled job runs on a device only after it is accepted there, and a device keeps a fingerprint of its answer instead of the job's text; AI requests have a 5-minute time limit and retry a rate limit or overload, a retired or unknown model is named with a pointer to Settings, and the Activity view shows which AI feature made a change and, on Turso, links a chat change to its chat; undoing an Optimize with AI work breakdown removes the created tasks nothing has changed or linked since; the Gantt chart, the RACI matrix and the Resources views get setup checklists; Claude Sonnet 5.5 is the default model; the forecast import sends Claude only the top of the sheet without e-mail addresses, links in chat replies show where they go, and the AI data notice names everything each message sends, so everyone accepts it once more; the SignPath pipeline is gone and installers stay unsigned; update every device that shares a portfolio, since older versions still run shared jobs without asking (Flynn)
 // 1.21.1: a release fix — 1.21.0 was tagged but never published, because GitHub's SBOM attestation refused the release's SBOM for lacking a serial number; 1.21.1 ships 1.21.0's changes with an SBOM that carries one, and the release check now refuses an SBOM without it (French)
 // 1.21.0: a feature release — AI can be controlled per project and per deployment: People protection (on by default) redacts names, e-mail addresses, phone numbers and IBANs before a request leaves the browser; background AI, review of every AI write and keeping hourly rates out of the AI can each be switched off or forced on, and a deployment can switch AI off, send it through an AI gateway or restrict it to its own Anthropic organisation's keys; saved AI chats are private to their writer, encrypted and deleted after a retention period (set AIPM_AI_CHAT_RECOVERY_PUBLIC_KEY before upgrading, since no chat is saved until then); documents the AI wrote or changed, and a digest mail with an AI summary, are marked as AI-generated; AI usage counts every feature with an optional weekly cap; Claude respects absences, Plan with AI sees the project and a person's load in other projects, reassigning a task moves its planned hours, Draft with AI in the meeting report is a proposal that keeps a previous version, and Suggest RACI reads the work; every release lists what it ships, installers can be code-signed, and a public compliance pack comes in English and German; fixes close AI privacy gaps (request limits, Jira text, dictation address ranges, factory reset) and cover undo of AI project updates, bulk-edit owners, History comparison and Knowledge search; update every device that shares a database first, since older versions drop the new settings (French)
 // 1.20.1: a maintenance release — AI features need one consent, given on the AI master switch, which lists every AI feature and what it sends, and everyone is asked once; background AI needs a separate acceptance; speech-to-text dictation needs AI on and the consent; the AI sees absences only as "absent" and no e-mail addresses in its lists, inline AI edit leaves out e-mails, notes and personal fields, and history search leaves out changes to them; switching AI off or withdrawing a consent reaches every tab and window, and Help and settings texts say what the AI sends (Indridason)
@@ -72,7 +73,17 @@ export const APP_BUILD_DATE = "2026-11-28"; // 1.22.0: a feature release — a s
 // 0.282.0: TimeLog bookings are now reviewed against four optional guardrails — a per-entry cap, a daily cap, work booked on holidays or weekends, and hours beyond a person's contracted day — each surfaced as an insight rather than blocking anything (Zamyatin)
 // 0.281.0: the assistant can now read Outlook mail you attach — .msg, .eml and saved .mhtml — pulling the real text out of the message and out of the files attached to it, instead of naming them and stopping (Womack)
 /** Minor-series milestone codename (an author's surname). The
- *  1.22.x line is "Flynn" (Gillian Flynn, American crime novelist, author of
+ *  1.23.x line is "Munro" (Alice Munro, Canadian short-story writer, author of
+ *  "Dance of the Happy Shades", 1968), taken by the SELECTION procedure below as
+ *  the first name in the candidate list. Swept BEFORE the 1.23.0 header was
+ *  written, in one run with its controls, all word-bounded: `grep -ciw munro
+ *  CHANGELOG.md` 0, the header pattern `^## [?[0-9]+.[0-9]+.[0-9]+]?[^"]*"[^"]+"`
+ *  (447 named headers before the 1.23.0 one, backslashes omitted here) 0 hits for
+ *  munro, `git log --all --format=%s | grep -ciw munro` 0 and 0 files in `src`.
+ *  Positive control `flynn` 1 in CHANGELOG.md, 1 on the header pattern and 1 in
+ *  commit subjects, negative control `zzznotaname` 0 in CHANGELOG.md and commit
+ *  subjects.
+ *  The 1.22.x line was "Flynn" (Gillian Flynn, American crime novelist, author of
  *  "Gone Girl", 2012), taken by the SELECTION procedure below as the first name
  *  in the candidate list. Swept BEFORE the 1.22.0 header was written, in one run
  *  with its controls, all word-bounded: `grep -ciw flynn CHANGELOG.md` 0, `grep -ci
@@ -514,7 +525,7 @@ export const APP_BUILD_DATE = "2026-11-28"; // 1.22.0: a feature release — a s
 // version of this comment blamed the checklist for not counting it, which sends the
 // next maintainer to add an item that is already there. What failed was execution.
 // Bump BOTH together.
-export const APP_MILESTONE = "Flynn";
+export const APP_MILESTONE = "Munro";
 /** Version with its milestone codename for UI display, e.g. `0.39.0 "Gibson"`. */
 export const APP_VERSION_LABEL = `${APP_VERSION} "${APP_MILESTONE}"`;
 /** The app's public source repository, linked from the Version panel. */
