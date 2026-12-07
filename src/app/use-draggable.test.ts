@@ -123,9 +123,10 @@ describe("useDraggable viewport re-clamp on open (layout path)", () => {
         if (!this.hasAttribute("data-modal-panel")) {
           return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
         }
-        const m = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(this.style.transform);
+        // jsdom 31 serializes a zero y away (`translate(900px)`), so the y argument is optional.
+        const m = /translate\((-?[\d.]+)px(?:,\s*(-?[\d.]+)px)?\)/.exec(this.style.transform);
         const dx = m ? Number(m[1]) : 0;
-        const dy = m ? Number(m[2]) : 0;
+        const dy = m?.[2] ? Number(m[2]) : 0;
         const left = BASE.left + dx;
         const top = BASE.top + dy;
         return { left, top, width: BASE.width, height: BASE.height, right: left + BASE.width, bottom: top + BASE.height, x: left, y: top, toJSON: () => ({}) } as DOMRect;

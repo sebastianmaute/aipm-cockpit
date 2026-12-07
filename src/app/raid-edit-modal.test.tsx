@@ -602,7 +602,8 @@ describe("RaidEditModal drag/resize chrome", () => {
     fireEvent.click(screen.getByRole("button", { name: t("en-US", "modalResetSize") }));
     expect(window.localStorage.getItem("aipm-cockpit:modal-pos:raid-edit")).toBeNull();
     expect(window.localStorage.getItem("aipm-cockpit:modal-size:raid-edit")).toBeNull();
-    expect(panel.style.transform).toContain("translate(0px, 0px)");
+    // jsdom 31 serializes `translate(0px, 0px)` as `translate(0px)`; accept either.
+    expect(panel.style.transform).toMatch(/translate\(0px(?:, 0px)?\)/);
     expect(panel.style.width).toBe("");
     expect(panel.style.height).toBe("");
   });
