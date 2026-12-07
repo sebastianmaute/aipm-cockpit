@@ -625,8 +625,9 @@ export function SteeringCommitteePanel({
                         loadVersions here is called only when report.tursoActive);
                         feature-rich-text (it enumerates the seven rich fields and
                         a meeting report body is not one of them); feature-reports
-                        (the READ-ONLY Reports view — "Nothing on these views edits
-                        anything", the exact opposite of this dialog).
+                        (Reports is a read-mostly view — only the forecast's
+                        scenarios, target and proposal edit anything there, the
+                        opposite of this dialog).
                         See docs/open-followups.md §456. */}
                     <h2 className="text-sm font-semibold text-foreground">{title}</h2>
                     <div className="flex items-center gap-2 print:hidden">

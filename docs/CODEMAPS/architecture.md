@@ -101,7 +101,7 @@ request and push to `main` (not a chain — the only `needs:` edges are `unit-sh
 enumerate the ids from the source with
 `awk '/^jobs:/{f=1;next} f && /^  [a-z][a-zA-Z0-9_-]*:/{print}' .github/workflows/ci.yml` (lint fails
 on any warning, `--max-warnings=0`).
-E2E includes an axe pass over the `A11Y_VIEWS` (18 listed; 17 scanned while Forecast is release-hidden) × 7 scheme combos, plus three scans per combo (Kanban board, pink count badge, RAG letter
+E2E includes an axe pass over the `A11Y_VIEWS` (18 listed, all scanned) × 7 scheme combos, plus three scans per combo (Kanban board, pink count badge, RAG letter
 chip), harbor-light-only scans (notes-window toolbar, Documents block editor, Reports cumulative chart,
 Budget currency-switch dialog, two Turso-storage Settings tests), one Reports chart-readout scan whose name carries no `a11y:` prefix, and the print spec. List them with
 `grep -n -e 'a11y: ' -e 'chart readout open' e2e/a11y.spec.ts`. ★ MEASURE the scan count, do not derive it — the spec

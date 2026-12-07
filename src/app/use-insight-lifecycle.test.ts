@@ -5,7 +5,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { showForecastView } from "../test/forecast-view";
 import type { Insight } from "./insights/insight";
 import type { FeatureModuleId } from "./feature-modules";
 import { setDisabledIntegrations } from "./integration-switches";
@@ -149,7 +148,6 @@ describe("useInsightLifecycle runner → timelogClosedMonth", () => {
 
   it("feeds the forecast recorder the plan end date when simulation is on", () => {
     computeForecast.mockReturnValue({ kind: "insufficient" });
-    const shown = showForecastView();
     const plan = { ...defaultResourcePlan(TODAY), endDate: "2027-03-31" };
     renderHook(() => {
       const [insights, setInsights] = useState<readonly Insight[] | undefined>([]);
@@ -163,7 +161,6 @@ describe("useInsightLifecycle runner → timelogClosedMonth", () => {
       });
     });
     expect(computeForecast).toHaveBeenCalledWith(expect.objectContaining({ planEnd: "2027-03-31", today: TODAY }));
-    shown.mockRestore();
   });
 
   it.each([
@@ -175,7 +172,6 @@ describe("useInsightLifecycle runner → timelogClosedMonth", () => {
     // §502 spec §4.1: another device can write every storage but the browser's, so an idle day change
     // records nothing there; on browser storage the idle tab records the new day.
     computeForecast.mockReturnValue({ kind: "forecast", p50: "2027-01-10", p80: "2027-01-20", p95: "2027-02-01", chanceOnTime: 0.5 });
-    const shown = showForecastView();
     const plan = { ...defaultResourcePlan(TODAY), endDate: "2027-03-31" };
     const stable = {
       tasks: [], milestones: [], raid: [], budgets: [], roles: [], resources: [], holidaySet: new Set<string>(),
@@ -193,7 +189,6 @@ describe("useInsightLifecycle runner → timelogClosedMonth", () => {
     expect(stable.setForecastHistory).toHaveBeenCalledTimes(1);
     rerender("2026-10-06");
     expect(stable.setForecastHistory).toHaveBeenCalledTimes(writes);
-    shown.mockRestore();
   });
 });
 

@@ -74,7 +74,7 @@ describe("nav-config", () => {
   });
 
   it("exposes budget-report, raid-report, change-report and forecast as children of reports", () => {
-    // forecast is in NAV_GROUPS but drops out of the sub-tabs while it sits in RELEASE_HIDDEN_VIEWS.
+    // A view in RELEASE_HIDDEN_VIEWS would drop out of the sub-tabs; the list is empty since §502 shipped.
     const reportKids = [{ view: "budget-report" }, { view: "raid-report" }, { view: "change-report" }, { view: "forecast" }]
       .filter((c) => !RELEASE_HIDDEN_VIEWS.includes(c.view as AppView));
     expect(subTabsFor("reports")).toEqual(reportKids);
@@ -109,22 +109,22 @@ describe("nav-config", () => {
 });
 
 describe("release-hidden views", () => {
-  it("holds the Forecast back from this release", () => {
-    expect(RELEASE_HIDDEN_VIEWS).toEqual(["forecast"]);
+  it("holds nothing back now the Forecast has shipped (§502)", () => {
+    expect(RELEASE_HIDDEN_VIEWS).toEqual([]);
   });
 
-  it("prunes a hidden view from the sidebar and the sub-tabs in every mode", () => {
+  it("lists the Forecast in the sidebar and the Reports sub-tabs in every mode", () => {
     const sidebar = filterNavGroups(ALL_MODULE_IDS, "turso").flatMap((g) =>
       g.items.flatMap((item) => [item.view, ...(item.children ?? []).map((c) => c.view)]),
     );
     expect(sidebar).toContain("budget-report");
-    expect(sidebar).not.toContain("forecast");
-    expect(subTabsFor("reports", ALL_MODULE_IDS).map((c) => c.view)).not.toContain("forecast");
-    expect(subTabsFor("reports").map((c) => c.view)).not.toContain("forecast");
-    expect(isViewReachable("forecast", ALL_MODULE_IDS, "turso")).toBe(false);
+    expect(sidebar).toContain("forecast");
+    expect(subTabsFor("reports", ALL_MODULE_IDS).map((c) => c.view)).toContain("forecast");
+    expect(subTabsFor("reports").map((c) => c.view)).toContain("forecast");
+    expect(isViewReachable("forecast", ALL_MODULE_IDS, "turso")).toBe(true);
   });
 
-  it("keeps the hidden view's hash and label, so turning it back on is one line", () => {
+  it("routes the Forecast's hash and label", () => {
     expect(allNavViews()).toContain("forecast");
     expect(parseHash("#forecast").view).toBe("forecast");
   });

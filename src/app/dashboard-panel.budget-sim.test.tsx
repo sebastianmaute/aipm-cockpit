@@ -12,7 +12,6 @@ import { healthColorName } from "./health";
 import type { ForecastBundle } from "./budget-forecast-bundle";
 import type { BudgetBucket, Role, Task } from "./types";
 import { workingDaysBefore } from "./working-days";
-import { showForecastView } from "../test/forecast-view";
 import { useMeasuredHeights } from "./use-measured-heights";
 import * as budgetSimModule from "./budget-sim";
 import { budgetSimContentKey } from "./budget-sim";
@@ -81,7 +80,6 @@ const lastBundle = () => seen.bundles[seen.bundles.length - 1];
 
 describe("DashboardPanel budget simulation (§502 part 3)", () => {
   beforeEach(() => {
-    showForecastView();
     seen.bundles.length = 0;
   });
   afterEach(() => {

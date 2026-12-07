@@ -10,6 +10,31 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+### Added
+
+- **The Monte Carlo forecast ships (§502).** Built over the last releases and held back until now, it is switched
+  on in this one. Reports → Forecast replays your completed tasks' daily pace 10,000 times to show when the open work
+  is likely to finish (50 %, 80 % and 95 % dates), how many tasks fit by a date you pick, and each milestone's chance
+  of landing on its date, with the chance if its tasks were worked first. What-if changes scope and availability;
+  Scenarios compares the plan as it is with up to four saved scenarios of dated changes (availability, added people,
+  scope), and the scenarios are saved with the project. A per-project target confidence (50 %, 80 % or 95 %) and
+  "What it would take" show the fewest people to add, or tasks to drop, to reach it, and one saved scenario can be
+  marked as the proposal. With fewer than 10 completed tasks in the history window the view says what is missing
+  instead of guessing.
+  Turning on "Use Monte Carlo forecasting" for a project (in the Dashboard's Budget burn tile or in Edit project)
+  brings the simulation into the rest of the app, every figure marked as simulated: two cells in the Dashboard's At
+  a glance strip, a Forecast tile, a chance chip on each milestone, a Next-actions suggestion for a milestone
+  unlikely on time, a simulated cost at finish beside the Budget forecast's calculated figure (which does not change
+  and still sets the Budget health dot), finish and cost bands on the burn charts, a P50–P95 band and P80 line on
+  the Gantt, the P80 date over time in Trends and in a new Forecast section of Reports, and a "Forecast decision
+  (simulated)" block for documents and exports (unticked by default in Settings → Export, because it is worked out
+  when you export). The app keeps one forecast entry per day while the switch is on. With the AI assistant on,
+  Claude can read the forecast, explain a date, try a what-if, and save, edit or delete scenarios; the Forecast
+  view's "Ask Claude to draft a proposal" asks it to find one. Help explains the simulation in its own entry.
+  Versions before 1.20.0 do not know the forecast's data: opening and saving a project there drops its saved
+  scenarios, target confidence, proposal and daily forecast entries, and a document's Forecast decision block.
+  Update every device that shares a project before relying on them.
+
 ## [1.22.0] - 2026-11-28 "Flynn"
 
 A feature release about shared scheduled jobs and steadier AI. A shared scheduled job now runs on a device only after

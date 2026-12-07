@@ -3,7 +3,6 @@
 import { renderHook } from "@testing-library/react";
 import { useState, type SetStateAction } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { showForecastView } from "../test/forecast-view";
 import type { ForecastHistoryEntry } from "./forecast-history";
 import {
   type ForecastHistoryRecorderDeps,
@@ -55,16 +54,9 @@ describe("useForecastHistoryRecorder", () => {
   beforeEach(() => {
     compute.mockReset();
     compute.mockReturnValue(FORECAST);
-    showForecastView();
   });
 
   afterEach(() => vi.restoreAllMocks());
-
-  it("does not write while the forecast view is held back, even with the switch stored on", () => {
-    vi.restoreAllMocks();
-    expect(run()).not.toHaveBeenCalled();
-    expect(compute).not.toHaveBeenCalled();
-  });
 
   it("writes today's entry through a functional updater when ready", () => {
     const set = run();
