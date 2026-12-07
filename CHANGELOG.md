@@ -42,16 +42,16 @@ before 1.20.0 drop the forecast's saved data, so update every device that shares
   scenarios, target confidence, proposal and daily forecast entries, and a document's Forecast decision block.
   Update every device that shares a project before relying on them.
 
+### Changed
+
+- **Updated libraries.** The desktop app runs Electron 45.5.0, and DOMPurify 3.5.0, the Tiptap 3.35 editor and other
+  libraries are updated.
+
 ### Fixed
 
 - **Scheduled jobs: the unsaved instruction text of a job deleted on another device is forgotten even when
   the list was read again right after it appeared.** Before, a re-read that came within a moment of the list being
   shown could keep that text in the tab's memory.
-
-### Changed
-
-- **Updated libraries.** The desktop app runs Electron 45.5.0, and DOMPurify 3.5.0, the Tiptap 3.35 editor and other
-  libraries are updated.
 
 ## [1.22.0] - 2026-11-28 "Flynn"
 
