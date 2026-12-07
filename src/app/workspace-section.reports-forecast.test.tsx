@@ -2,7 +2,6 @@
 // the simulation is off; with it on, the As-is input, the facts and an Explore that opens the Forecast view.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { showForecastView } from "../test/forecast-view";
 import { Wrapper, makeProps } from "../test/workspace-section-harness";
 import { WorkspaceSection } from "./workspace-section";
 import { useWorkspace } from "./workspace-context";
@@ -69,7 +68,6 @@ describe("WorkspaceSection — the Reports Forecast section's inputs", () => {
   beforeEach(() => {
     reports.props.length = 0;
     facts.spy.mockClear();
-    showForecastView();
     vi.mocked(useSettings).mockReturnValue({
       settings: SETTINGS, setSettings: vi.fn(), hydrated: true, i18nReady: true, lang: "en-US",
     } as unknown as ReturnType<typeof useSettings>);

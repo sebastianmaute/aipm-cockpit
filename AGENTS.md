@@ -1,6 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
@@ -700,7 +700,7 @@ worse than no gate — it reports success. A "green" claim is only worth what th
   `REPORTS_*_COL_WIDTHS` consts and `AssigneeSort`/`GroupOrLabelSort` types). One-way dep (reports →
   reports-tables → reports-stats); per-type report engines/panels (budget/raid/resource/stakeholder) live
   in their own files. Reports IS in axe `A11Y_VIEWS`. ★ The "forecast" report block (§502 part 4, gated on
-  `simulationActive`, so absent while the Forecast view is release-hidden) is `ForecastReportSection`
+  `simulationActive`, so absent while the project's simulation switch is off) is `ForecastReportSection`
   (`forecast-report-section.tsx`: the shared As-is, the proposal column, the lever search), with presentational
   `ForecastReportMilestones`, `ForecastReportProposal`, the group fold-out (`forecast-group-fold.tsx`) and the
   P80-over-time `ForecastP80Line` (`forecast-p80-line.tsx`, shared with Trends) beside it, and pure, i18n-free

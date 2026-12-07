@@ -20,8 +20,7 @@ backend is configured. Storage namespace is `aipm-cockpit`.
 cannot rot: `awk 'NR>=90{print} NR>=90&&/^};/{exit}' src/app/workspace.ts | grep -oE '^  [a-zA-Z]+\??:'`
 (the type starts near line 90). Four of these were added after this file was first written and three went
 unrecorded; four more (`budgetHistory`, `baselineHistory`, `forecastHistory`, `forecastScenarios`) were
-missing here until 2026-10-26. The two forecast slices are persisted although the forecast is still
-release-hidden (`docs/AGENTS/forecast.md`).
+missing here until 2026-10-26. The two forecast slices are described in `docs/AGENTS/forecast.md`.
 
 Entity shapes live in `types.ts`; every one has exactly one validator in the `sanitize.ts` barrel
 (`sanitize-core` primitives ← `sanitize-entities` ← `sanitize-records`). Validators never throw.

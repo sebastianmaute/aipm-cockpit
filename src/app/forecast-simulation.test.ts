@@ -1,10 +1,9 @@
 // src/app/forecast-simulation.test.ts
 // The per-project "Use Monte Carlo forecasting" policy override (§502): off is ABSENCE.
 
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { isSimulationActive, isSimulationOn, keepSimulationSwitch, withForecastObject, withSimulation } from "./forecast-simulation";
 import { withAiSwitch } from "./ai-project-switches";
-import { showForecastView } from "../test/forecast-view";
 import { hasAnyOverride, sanitizeSettingsOverrides } from "./settings-overrides";
 import type { SettingsOverrides } from "./settings-types";
 
@@ -87,20 +86,12 @@ describe("sanitizeSettingsOverrides — forecast", () => {
   });
 });
 
-// §502 — the Forecast view being hidden takes every simulation surface with it.
+// §502 — every simulation surface reads isSimulationActive: the Forecast view enabled AND the project's switch.
 describe("isSimulationActive", () => {
   const ON: SettingsOverrides = { forecast: { showSimulation: true } };
-  afterEach(() => vi.restoreAllMocks());
-
-  it("follows the stored switch while the forecast view is shown", () => {
-    showForecastView();
+  it("follows the stored switch in every mode, Simple included", () => {
     expect(isSimulationActive(ON, [])).toBe(true);
     expect(isSimulationActive(undefined, [])).toBe(false);
-  });
-
-  it("is false while the forecast view is held back, even with the switch stored on", () => {
-    expect(isSimulationActive(ON, [])).toBe(false);
-    // The raw stored read is untouched, so re-enabling restores the choice.
     expect(isSimulationOn(ON)).toBe(true);
   });
 });

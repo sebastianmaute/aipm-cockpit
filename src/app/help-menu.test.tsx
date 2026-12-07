@@ -1,5 +1,4 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { showForecastView } from "../test/forecast-view";
 import { FORECAST_SIM_HELP_ID } from "./sim-explainer";
 import { helpSectionId } from "./help-content-pane";
 import { render, screen, fireEvent, act, within } from "@testing-library/react";
@@ -12,22 +11,13 @@ function openPanel() {
   fireEvent.click(screen.getByRole("button", { name: "Help" }));
 }
 
-describe("HelpMenu with the forecast view held back (§502)", () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  it("lists the simulation entry while the view is shown, and drops it, with its search hit, once held back", () => {
-    const shown = showForecastView();
-    const { unmount } = render(<HelpMenu lang="en-US" />);
-    openPanel();
-    expect(document.getElementById(helpSectionId(FORECAST_SIM_HELP_ID))).not.toBeNull();
-    unmount();
-
-    shown.mockRestore();
+describe("HelpMenu with the forecast view shipped (§502)", () => {
+  it("lists the simulation entry, and search finds it by its title", () => {
     render(<HelpMenu lang="en-US" />);
     openPanel();
-    expect(document.getElementById(helpSectionId(FORECAST_SIM_HELP_ID))).toBeNull();
+    expect(document.getElementById(helpSectionId(FORECAST_SIM_HELP_ID))).not.toBeNull();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: t("en-US", "helpConceptForecastSimTitle") } });
-    expect(document.getElementById(helpSectionId(FORECAST_SIM_HELP_ID))).toBeNull();
+    expect(document.getElementById(helpSectionId(FORECAST_SIM_HELP_ID))).not.toBeNull();
   });
 });
 

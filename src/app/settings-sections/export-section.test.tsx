@@ -9,9 +9,9 @@ import { defaultSettings, type SettingsOverrides } from "../settings-types";
 import { EXPORT_SECTION_KEYS, defaultExportConfig } from "../settings-types";
 import { isViewEnabled } from "../feature-modules";
 
-// §502 part 4 — the forecast decision checkbox shows only while the simulation is active: the (release-hidden)
-// Forecast view enabled AND the project's switch on. This test turns the view on through the mocked `isViewEnabled`
-// and the switch through the mocked workspace's overrides.
+// §502 part 4 — the forecast decision checkbox shows only while the simulation is active: the Forecast view
+// enabled AND the project's switch on. This test turns the view off through the mocked `isViewEnabled` and the
+// switch through the mocked workspace's overrides.
 vi.mock("../feature-modules", async (importOriginal) => {
   const real = await importOriginal<typeof import("../feature-modules")>();
   return { ...real, isViewEnabled: vi.fn(real.isViewEnabled) };
@@ -20,7 +20,7 @@ const workspace = vi.hoisted(() => ({ settingsOverrides: undefined as SettingsOv
 vi.mock("../workspace-context", () => ({ useWorkspace: () => workspace }));
 
 const lang = "en-US" as const;
-/** The checkboxes shown in this release: every key but the hidden Forecast view's decision section. */
+/** The checkboxes shown with the simulation off: every key but the Forecast decision section. */
 const SHOWN_KEYS = EXPORT_SECTION_KEYS.filter((k) => k !== "forecastDecision");
 const SWITCH_ON: SettingsOverrides = { forecast: { showSimulation: true } };
 
@@ -32,7 +32,7 @@ function renderSection(overrides: Partial<typeof defaultSettings> = {}) {
 }
 
 describe("ExportSection", () => {
-  it("renders one checkbox per export section key, the hidden Forecast view's decision section excepted", () => {
+  it("renders one checkbox per export section key, the Forecast decision section excepted while the simulation is off", () => {
     renderSection();
     const checkboxes = screen.getAllByRole("checkbox");
     expect(checkboxes).toHaveLength(SHOWN_KEYS.length);
@@ -42,7 +42,8 @@ describe("ExportSection", () => {
   it("shows the forecast decision checkbox only with the Forecast view enabled AND the simulation on (§502 part 4)", () => {
     const label = "Forecast decision (simulated)";
     try {
-      // Switch on, view hidden (this release): hidden.
+      // Switch on, view off: hidden.
+      vi.mocked(isViewEnabled).mockReturnValue(false);
       workspace.settingsOverrides = SWITCH_ON;
       const hiddenView = render(<ExportSection lang={lang} settings={defaultSettings} onChange={vi.fn()} />);
       expect(screen.queryByLabelText(label)).toBeNull();

@@ -720,7 +720,7 @@ export function DataSectionBlockEditor({
   const blockQualifier = t(lang, "documentsBlockN", String(index + 1));
   // §502 part 4 — the simulated forecast decision is offered only while the simulation is active, the same
   // `isSimulationActive` gate Settings → Export uses (`useForecastDecisionSource` hands the provider a source then, and
-  // only then), so the release-hidden Forecast is not named here; a block already set to it stays selectable.
+  // only then), so a project with the simulation off is not offered it; a block already set to it stays selectable.
   const hasDecision = useExportExtras().forecastDecision !== undefined;
   const keys = DATA_SECTION_KEYS.filter((k) => k !== "forecastDecision" || hasDecision || value === k);
 

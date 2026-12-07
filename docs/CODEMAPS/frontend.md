@@ -28,8 +28,8 @@ src/app/layout.tsx        root layout, security headers, globals.css,
 `settings` ·
 `help` · `learning-insights` · `steering-committee` · `timelog` · `portfolio-health` · `scheduled-reports`
 
-Count: `awk '/^export type AppView/,/;$/' src/app/nav-config.ts | grep -c '"'`. ★ `forecast` is in the union
-but release-hidden (`RELEASE_HIDDEN_VIEWS`, `feature-modules.ts`) — no route reaches it.
+Count: `awk '/^export type AppView/,/;$/' src/app/nav-config.ts | grep -c '"'`. ★ `forecast` was release-hidden
+(`RELEASE_HIDDEN_VIEWS`, `feature-modules.ts`) until it shipped (§502); that list is empty now.
 
 ★ Adding a member forces three exhaustive-`Record` edits or tsc breaks: `LABEL_KEYS` (+ `navLabelKey`,
 `nav-config.ts`), `NAV_ICON` (`nav-icons.tsx`) and `VIEW_AI_SCOPE` (`view-ai-scope.ts`), plus the i18n key.
@@ -131,7 +131,7 @@ off-palette colors, gradients or shadows except via `--shadow-*` / `--gradient-k
 
 ## a11y
 
-The views of `A11Y_VIEWS` (18 listed, 17 scanned while Forecast is release-hidden) × 7 scheme combos,
+The views of `A11Y_VIEWS` (18 listed, all scanned) × 7 scheme combos,
 plus Kanban, pink-count-badge and RAG-letter-chip scans per combo and a handful of harbor-light-only
 scans (`grep -n -e 'a11y: ' -e 'chart readout open' e2e/a11y.spec.ts` lists every one; the chart-readout scan is the one whose name carries no `a11y:` prefix). The combos are harbor, meridian and umber in BOTH light and dark, plus beacon light —
 beacon is light-only by design, so there is no dark combo of it to add. Umber dark was missing from

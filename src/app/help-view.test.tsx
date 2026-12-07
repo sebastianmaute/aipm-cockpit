@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeAll, describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { loadI18n, t } from "./i18n";
@@ -7,9 +7,9 @@ import { HelpView } from "./help-view";
 import { helpSectionId } from "./help-content-pane";
 import { helpEntryBody } from "./help-content";
 import { FORECAST_AXIS_EXTENSION_DAYS } from "./gantt-engine";
+import { MIN_SPEND_WORKING_DAYS } from "./forecast/constants";
 import { FORECAST_SIM_HELP_ID } from "./sim-explainer";
 import { SETTINGS_KEY } from "./use-settings";
-import { showForecastView } from "../test/forecast-view";
 
 describe("HelpView (grouped)", () => {
   it("renders the group headers", () => {
@@ -152,7 +152,6 @@ describe("HelpView — every tab has its own name (§672)", () => {
 
 describe("HelpView — reopening the simulation intro (§502)", () => {
   const LABEL = "Show the simulation introduction again";
-  beforeEach(() => { showForecastView(); });
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.removeItem(SETTINGS_KEY);
@@ -188,7 +187,6 @@ describe("HelpView — reopening the simulation intro (§502)", () => {
 
 describe("HelpView — reopening the intro with the switch off (§502)", () => {
   const LABEL = "Show the simulation introduction again";
-  beforeEach(() => { showForecastView(); });
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.removeItem(SETTINGS_KEY);
@@ -241,6 +239,17 @@ describe("HelpView — reopening the intro with the switch off (§502)", () => {
     }
   });
 
+  // §502 part 3 — the budget simulation's spend floor is the engine's constant, filled in the same way.
+  it("quotes the budget simulation's spend floor from MIN_SPEND_WORKING_DAYS, EN and DE (§502)", async () => {
+    await loadI18n("de");
+    for (const lang of ["en-US", "de"] as const) {
+      expect(t(lang, "helpConceptForecastSimBody")).toContain(lang === "de" ? "mindestens {1} Arbeitstage" : "at least {1} working days");
+      const body = helpEntryBody(lang, { bodyKey: "helpConceptForecastSimBody" });
+      expect(body).toContain(`${MIN_SPEND_WORKING_DAYS} ${lang === "de" ? "Arbeitstage" : "working days"}`);
+      expect(body).not.toContain("{1}");
+    }
+  });
+
   // A lone scenario, target or proposal write applies at once (shouldStage stages only several writes or a
   // delete), so the help must not promise an approval step for it.
   it("promises the review card only for several changes or a delete, EN and DE (§502)", async () => {
@@ -281,17 +290,3 @@ describe("HelpView — reopening the intro with the switch off (§502)", () => {
   });
 });
 
-describe("HelpView — forecast view held back (§502)", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    localStorage.removeItem(SETTINGS_KEY);
-  });
-
-  it("lists no simulation entry, no reopen action and no graph node", async () => {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ simulationIntroSeen: true }));
-    render(<HelpView lang="en-US" onNavigateView={vi.fn()} />);
-    expect(await screen.findByRole("heading", { name: t("en-US", "helpConceptMilestoneTitle") })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: t("en-US", "helpConceptForecastSimTitle") })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Show the simulation introduction again" })).toBeNull();
-  });
-});

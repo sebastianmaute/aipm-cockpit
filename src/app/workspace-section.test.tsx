@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { forecastBundleFixture } from "../test/forecast-bundle-fixture";
-import { render, screen, fireEvent, within, act } from "@testing-library/react";
+import { render, screen, fireEvent, within, act, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
-import { showForecastView } from "../test/forecast-view";
 import { Wrapper, makeProps } from "../test/workspace-section-harness";
 import type React from "react";
 import { useWorkspace } from "./workspace-context";
@@ -560,25 +559,21 @@ describe("WorkspaceSection — budget forecast link wiring", () => {
     expect(document.getElementById("panel-budget-report")).toBeInTheDocument();
   });
 
-  // Mutation: dropping the `isViewEnabled("forecast", features)` guard renders the panel.
-  it("renders no Forecast panel while the view is release-hidden", () => {
-    function Go({ view }: { view: AppView }) {
+  // §502 — the shipped Forecast renders its panel (it was held back until the list emptied).
+  it("renders the Forecast panel when its tab is chosen", async () => {
+    function Go() {
       const { setActiveTab } = useWorkspaceTab();
-      return <button data-testid={`go-${view}`} onClick={() => setActiveTab(view)} />;
+      return <button data-testid="go-forecast" onClick={() => setActiveTab("forecast")} />;
     }
     render(
       <>
-        <Go view="forecast" />
-        <Go view="change-report" />
+        <Go />
         <WorkspaceSection {...makeProps()} />
       </>,
       { wrapper: Wrapper },
     );
-    fireEvent.click(screen.getByTestId("go-change-report"));
-    expect(document.getElementById("panel-change-report")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("go-forecast"));
-    expect(document.getElementById("panel-change-report")).not.toBeInTheDocument();
-    expect(document.getElementById("panel-forecast")).not.toBeInTheDocument();
+    await waitFor(() => expect(document.getElementById("panel-forecast")).toBeInTheDocument());
   });
 
   // Mutation: dropping the `isPopout ? undefined :` guard in
@@ -655,21 +650,13 @@ describe("WorkspaceSection — Monte Carlo switch in Edit project", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("offers the switch while the Forecast view is shown", async () => {
-    showForecastView();
+  it("offers the switch", async () => {
     const dialog = await openEdit();
     expect(dialog.getByRole("button", { name: simName() })).toHaveAttribute("aria-pressed", "false");
   });
 
-  // Mutation: dropping the `isViewEnabled("forecast", …)` half of the guard turns this red.
-  it("hides the switch while the Forecast view is held back", async () => {
-    const dialog = await openEdit();
-    expect(dialog.queryByRole("button", { name: simName() })).toBeNull();
-  });
-
   // Mutation: dropping the `!isPopout` half of the guard turns this red.
   it("hides the switch in a popout", async () => {
-    showForecastView();
     window.history.replaceState(null, "", "/?popout=budget");
     const dialog = await openEdit();
     expect(dialog.queryByRole("button", { name: simName() })).toBeNull();
@@ -760,7 +747,6 @@ describe("WorkspaceSection — budget simulation for Reports", () => {
 
   // Mutation: passing `null` (or a run of copied collections) for `budgetSimulation` turns this red.
   it("passes null while the simulation is off and the shared run once it is on", async () => {
-    showForecastView();
     const props = makeProps();
     render(<><Probe holidaySet={props.holidaySet} today={props.today} /><WorkspaceSection {...props} /></>, { wrapper: Wrapper });
     fireEvent.click(screen.getByTestId("go-reports"));
@@ -774,7 +760,6 @@ describe("WorkspaceSection — budget simulation for Reports", () => {
 
   // Mutation: dropping `simulation={appForecast}` from the Budget report tab turns this red.
   it("passes the same run to the Budget report tab", async () => {
-    showForecastView();
     const props = makeProps();
     render(<><Probe holidaySet={props.holidaySet} today={props.today} /><WorkspaceSection {...props} /></>, { wrapper: Wrapper });
     fireEvent.click(screen.getByTestId("sim-on"));

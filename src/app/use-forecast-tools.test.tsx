@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // AI people protection: this file tests the feature, not the protection (`ai-people-gates.test.tsx`).
 vi.mock("./ai-privacy-context", () => import("../test/ai-privacy-unprotected"));
 import { dispatcherWrapperWith, makeDispatcherArgs } from "../test/chat-dispatcher-fixture";
-import { showForecastView } from "../test/forecast-view";
 import { entityToken } from "./ai-entity-token";
 import { buildPlanRows, shouldStage, type ProposedCall } from "./chat-proposal";
 import { forecastRowLine, type DescribedRow } from "./chat-proposal-describe";
@@ -93,7 +92,6 @@ function mount(seed: TestSeed, over: Partial<ChatDispatcherArgs> = {}) {
 
 beforeEach(() => {
   __resetMintStateForTests();
-  showForecastView();
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -373,19 +371,10 @@ describe("the simulation predicate", () => {
     expect(result.current.dispatcher.isForecastEnabled()).toBe(false);
   });
 
-  test("is false while the Forecast view is held back, with the switch stored on", () => {
-    vi.restoreAllMocks();
-    const { result } = mount({});
-    expect(result.current.dispatcher.getSnapshot().forecastSimulation).toBe(false);
-    expect(result.current.dispatcher.isForecastEnabled()).toBe(false);
-  });
-
-  test("getSnapshot().forecastView is true when the view is shown even with the switch off, false when held back", () => {
+  test("getSnapshot().forecastView is true even with the switch off", () => {
     const { result } = mount({});
     act(() => { result.current.setSettingsOverrides(undefined); });
     expect(result.current.dispatcher.getSnapshot().forecastView).toBe(true);
-    vi.restoreAllMocks();
-    expect(result.current.dispatcher.getSnapshot().forecastView).toBe(false);
   });
 });
 

@@ -6,78 +6,36 @@ and what is each milestone's **chance** of landing on its date. Part 1 of the su
 (`docs/superpowers/specs/2026-10-15-forecast-simulation-surfaces-design.md`) adds the Dashboard
 Show-simulation switch (`SettingsOverrides.forecast`) and a daily recorder that persists
 `Workspace.forecastHistory` (a meta-blob on all six write paths). It replaced the old slices 2 and 5;
-part 2 (the Dashboard picture), part 3 (the budget simulation) and saved scenarios (build step 2) are built, all
-held back with the view; the AI tools and part 4 ("Part 4 — from forecast to decision" below) are built and held
-back with it, and only the un-hide is open — see §502 in [`../open-followups.md`](../open-followups.md) and the
-un-hide list at the end of "HELD BACK" below.
+part 2 (the Dashboard picture), part 3 (the budget simulation), saved scenarios (build step 2), the AI tools and
+part 4 ("Part 4 — from forecast to decision" below) are all built and shipped — see §502 in
+[`../open-followups.md`](../open-followups.md).
 Reproduce the file list: `ls src/app/forecast`.
 
-★★ **HELD BACK FROM THE RELEASE.** `"forecast"` sits in `RELEASE_HIDDEN_VIEWS` (`feature-modules.ts`), so
-`isViewEnabled` answers false for it in every mode: no sidebar entry, no Reports sub-tab, a `#forecast` hash
-is ignored, a stale active tab is redirected, `workspace-section.tsx` renders nothing for it, Help draws no
-"Go to Forecast" link and `e2e/a11y.spec.ts` skips its scans. The code and its unit tests stay live. To ship
-it: drop it from that list, then put back what the hiding commit took out of the user-facing text — find it
-with `git log -S RELEASE_HIDDEN_VIEWS --oneline` — namely its CHANGELOG "Added" entry, the Forecast
-sentence of `helpSecReportsBody` (EN and DE) and its lines in `lib/app-feature-guide.md` (then run
-`node scripts/gen-operating-guide.mjs`), and re-measure the scan count in `e2e/a11y.spec.ts`. ★★ Also run the Scenarios-mode axe spec,
-`e2e/forecast-scenarios.spec.ts`, which CI skips while the view is held back (see "Saved scenarios (build step 2)").
-★★ Part 1 of the surfaces design is held back WITH it, through the same `isViewEnabled("forecast", …)` gate
-(`isSimulationActive`, `hiddenHelpEntryIds`): the Show-simulation switch, the simulated KPI cells, the intro, the
-Help entry and the history recorder all vanish. ★★ Part 2 goes with it: the Dashboard Forecast tile (off the board
-AND the shelf), the milestone chance chips and their explainer, the Next-actions "unlikely on time" signal and the
-Forecast-tile placeholders, all through `isSimulationActive`. Shipping the view also means: turn part 1's CHANGELOG
-`[Unreleased]` Notes line ("built but held back with the forecast") into an Added entry, and expect the
-held-back tests to FAIL by design — each asserts that a surface is hidden while `"forecast"` sits in
-`RELEASE_HIDDEN_VIEWS` (`grep -rl "held back" src/app --include=*.test.ts* | xargs grep -li simulation`); invert or delete them, and drop the
-`showForecastView()` spy (`src/test/forecast-view.ts`) from the tests that use it.
-★★ **Part 4's help and guide, held back with the view (§502, spec §3.11).** Two kinds of text, two answers:
-- **The concept body went LIVE** — `helpConceptForecastSimBody` (EN and DE) already describes target confidence, what
-  it would take, the proposal, Ask Claude to draft, the Gantt band and chips, the P80 line and the export block. That
-  follows parts 1–3: the entry is withheld by `hiddenHelpEntryIds` while the view is hidden (both Help hosts filter it,
-  search included), and the hiding commit was followed by commits that wrote held-back surfaces into that very body
-  (`git log --oneline -G"helpConceptForecastSimBody" -- src/app/i18n.ts`). Nothing to paste at un-hide.
-- **Always-visible text is HELD BACK.** `helpSecReportsBody` and `lib/app-feature-guide.md` reach users and the AI
-  while the view is hidden, and no part-1–3 surface was ever described there, so part 4 is not either. At un-hide,
-  after restoring the hiding commit's Forecast sentence, paste the following verbatim.
+★★ **SHIPPED 2026-12-07 (§502), after being held back from 1.19.0 to 1.22.0.** `"forecast"` sat in
+`RELEASE_HIDDEN_VIEWS` (`feature-modules.ts`), so `isViewEnabled` answered false for it in every mode; the un-hide
+emptied that list. The mechanism stays for the next view held back, and so do the gates it fed: every simulation
+surface still reads `isSimulationActive` = `isViewEnabled("forecast", features)` AND the project's switch ("Hiding the
+Forecast view hides part 1's surfaces" below). The Forecast is a core view (no module owns it), so the first half is
+always true while the list stays empty.
+★ What the un-hide changed besides the list: it restored the user-facing text the hiding commit cut (find it with
+`git log -S RELEASE_HIDDEN_VIEWS --oneline`, the oldest hit) — the Forecast sentence of `helpSecReportsBody` (EN and
+DE) and the Reports views marker and Forecast line of `lib/app-feature-guide.md`, both rewritten because "its inputs
+are not saved" stopped being true with saved scenarios — and added what was never written while the view was hidden:
+part 4's Reports-help sentences, the Reports AI line and the Trends, Gantt and Documents guide lines, Dashboard and
+Budget guide lines for parts 1–3, the `exportSectionHint` sentence on `forecastDecision`, and a Budget paragraph in
+`helpConceptForecastSimBody` for part 3 (the cost at finish and the burn-chart bands), whose spend floor is `{1}`,
+filled from `MIN_SPEND_WORKING_DAYS` through `HELP_BODY_ARGS` (`help-content.ts`). The held-back tests (each asserted a
+surface hidden while `"forecast"` sat in the list) were deleted or inverted, the spy that showed the view for one test
+was deleted with its file, and `e2e/a11y.spec.ts` scans the Forecast again while CI now runs
+`e2e/forecast-scenarios.spec.ts`.
+★★ To hold a view back again, put it in the list AND cut its user-facing text in the same commit: the list hides
+routes and gated surfaces, not prose, so Help, the export hint and the AI's feature guide would go on describing it.
+★★ While the list is empty NO test exercises its branches (`isViewEnabled`, `subTabsFor` without features, the Help
+Related-link filter): the tests that did were all about the forecast and were inverted at the un-hide. A re-hold must
+add tests that the held view is off in every mode, as the hiding commit did.
 
-  `helpSecReportsBody`, EN — add after the restored Forecast sentence:
-  > With the simulation on, Reports also carries a Forecast section: a verdict against your target confidence, Safe to commit (P80) over time, the milestones worst first with what it would take to reach the target, and the proposal you chose, compared with as is.
-
-  and, because the target confidence and the Proposal list DO write a project setting, replace the opener
-  "Read-only summaries, built for printing." with:
-  > Summaries, built for printing.
-
-  and replace "Nothing on these views edits anything." with:
-  > Apart from the Forecast section's target confidence and proposal, nothing on these views edits anything.
-
-  `helpSecReportsBody`, DE — add after the restored Prognose sentence:
-  > Bei eingeschalteter Simulation enthalten die Berichte außerdem einen Abschnitt Prognose: ein Urteil gegenüber Ihrer Zielsicherheit, Sicher zusagbar (P80) im Zeitverlauf, die Meilensteine vom schwächsten an mit dem, was es bräuchte, um das Ziel zu erreichen, und den gewählten Vorschlag im Vergleich zum Ist-Stand.
-
-  and replace the opening "Auswertungen zum Lesen und Drucken, ohne Bearbeitungsmöglichkeit." with:
-  > Auswertungen zum Lesen und Drucken; bearbeiten lassen sich nur die Zielsicherheit und der Vorschlag im Abschnitt Prognose.
-
-  `lib/app-feature-guide.md`, section "Reports" — add after the restored Forecast line:
-  > - Forecast section (simulation on only): a verdict banner against the project's target confidence (Even odds 50 %, Safe to commit 80 % by default, Cautious 95 %; stored per project and kept while the switch is off; set here or in the Forecast view's header), P50 / P80 / on-time / cost-at-finish tiles, the P80-over-time line, and the milestones worst first. "What it would take" is the smallest single lever that reaches the target — +N people at the team's average hours and rate, or N fewer tasks — checked one lever at a time through the scenario engine. Prioritising is shown beside them, from the "Chance if prioritised" column ("prioritise it → X %", or "prioritising alone: not enough"), but Explore cannot open it, because a scenario cannot model it. Overdue milestones and milestones with no open linked tasks get no lever, and an overdue milestone keeps the verdict from "On target". "Explore in Forecast" opens the lever as an unsaved draft scenario with the same figures. "Proposed intervention" compares As is with the one saved scenario chosen as the proposal; a deleted proposal scenario reads as no proposal until undo restores it.
-  > - AI: get_forecast returns the target confidence, what it would take (the plan end and at most the 5 milestones furthest below target; notSearched names the rest, which can be explored with a whatIf), the proposal and the recorded P80 history, and what each column was simulated from (open work, the history window's finished tasks and working days, done tasks without a completion date), the prioritised chance of every milestone that has a chance, and how much finishes by the plan end; optional historyWindow and unit reproduce a changed Forecast view toolbar; Claude cannot read the toolbar, so when the user's figures differ from its own it asks for the window and unit; byGroup adds the forecast by group; set_forecast_target_confidence and set_forecast_proposal change them; one such change applies at once and is logged but cannot be undone. delete_forecast_scenario, or several changes in one reply, go to the review card for approval; only the delete can be undone. "Ask Claude to draft a proposal" sends a prepared request: answer it with a saved scenario (create_forecast_scenario), naming the tasks to drop in the scenario name and the chat, and do not make it the proposal unless asked. Never write into the report.
-
-  and widen that section's views marker back to include `forecast` (the hiding commit removed it). Section
-  "Trends" — add:
-  > - With the Monte Carlo simulation on: a Safe to commit (P80) over time chart from the daily forecast entries, on its own date axis with the plan end as a reference line (the snapshot dates are not its dates).
-
-  Section "Milestones & Gantt" — add:
-  > - With the Monte Carlo simulation on, the Gantt draws a faint P50–P95 finish band behind the bars, a dashed P80 line labelled "P80 {date}", and a chance chip on each milestone the forecast gives a chance. The timeline widens at most 180 days past the plan for them; a later P80 stands at the right edge with "→" after its label.
-
-  Section "Documents" — add:
-  > - While the Monte Carlo simulation is on, a document's "Forecast decision (simulated)" block, and an export with that section ticked in Settings → Export (it starts unticked, because it is worked out at the click), show: the target confidence, P80 against the plan end and the chance on time, cost at finish and the chance over budget when the budget gives them, each below-target milestone with what it would take, each overdue milestone, and the proposal when one is set. Never in the CSV, Markdown or JSON storage formats.
-
-  Then run `node scripts/gen-operating-guide.mjs`.
-
-  ★ Still described in NO help text: part 3's burn-chart simulation (the finish band, P80 line and cost wedge in the
-  burn charts; see "Budget simulation — part 3" below). Neither the concept body nor the held-back text above covers
-  it; write its help before or at un-hide.
-
-★★★ **The un-hide list for part 4 (gathered across its three PRs).** Everything above still applies; these are the
-items part 4 adds. The first three are HARD GATES: do not un-hide until each is done and its result recorded.
+★★★ **The un-hide gates for part 4 (gathered across its three PRs, kept as the record).** The first three were HARD
+GATES and all passed before the un-hide; items 4, 5, 6 and 8 are owner eye-checks still OWED after it.
 1. **HARD GATE — the export click. Done 2026-10-19, decided.** No real project was at hand, so the measurement used
    the three sample workspaces and the synthetic shapes of the probe in "Part 4's engine paths and their cost" (three
    runs each, shared machine). Export with the section ticked / plain `get_forecast`: small sample (20 open, 3 below
@@ -109,28 +67,29 @@ items part 4 adds. The first three are HARD GATES: do not un-hide until each is 
    database (a seeded project with ten recorded forecast days, hard-deleted afterwards), together with Reports'
    proposal table there. These scans were throwaway; from the un-hide on, the `A11Y_VIEWS` Forecast scan and the
    Scenarios spec run in CI, but nothing in CI renders Reports' Forecast section, the Gantt band or the Trends chart.
-4. **Owner eye-check, Gantt:** the band's opacity; the P80 label overlapping the first row's bar or sliding under
+4. **Owner eye-check, Gantt (owed):** the band's opacity; the P80 label overlapping the first row's bar or sliding under
    the sticky name column; the "P80" wording with no "simulated" cue on the Gantt; whether the Gantt wants a plan-end
    marker beside P80; the axis extension cap (`FORECAST_AXIS_EXTENSION_DAYS`, 180 days: `grep -n
    "FORECAST_AXIS_EXTENSION_DAYS =" src/app/gantt-engine.ts`; the help body fills it in through `helpEntryBody`,
-   but the held-back Gantt guide line above spells the number, so change it there too); the band's capped end has no marker of its own (only
+   but the Gantt line of `lib/app-feature-guide.md` spells the number, so change it there too); the band's capped end has no marker of its own (only
    the P80 label carries "→"); the chip's edge format ("<1%" / ">99%") against Reports' and the export's
    `formatChance`. The Gantt side is documented in [`ui-shell.md`](ui-shell.md) "The simulated forecast on the Gantt".
-5. **Owner eye-check, Reports:** the Forecast block's layout at its default height; "Ask Claude to draft a proposal"
+5. **Owner eye-check, Reports (owed):** the Forecast block's layout at its default height; "Ask Claude to draft a proposal"
    on the plan-end line shows only when the plan end is below target (confirm that narrowing).
-6. **Owner eye-check, exports:** the decision rows reuse the lever badge text, not the mockup's phrasing; and
-   `exportSectionHint` (EN and DE) does not list the `forecastDecision` section yet, because naming it now would name
-   the hidden feature — add it at un-hide. Say in the CHANGELOG's "older version" sentence that an older build drops
-   a `forecastDecision` block ([`documents.md`](documents.md), the `forecastDecision` paragraph). ★ The section was
+6. **Owner eye-check, exports (owed):** the decision rows reuse the lever badge text, not the mockup's phrasing.
+   Done at the un-hide: `exportSectionHint` (EN and DE) names the `forecastDecision` section, and the CHANGELOG entry
+   says a version before 1.20.0 drops a `forecastDecision` block ([`documents.md`](documents.md), the
+   `forecastDecision` paragraph). ★ The section was
    ticked by default on `main` from #788 (`e7e1069fa`, 2026-10-18) until #797 (`c83f320ea`, 2026-10-19), and `sanitizeExportConfig`
    keeps a stored boolean, so a device that saved its settings in that window still has it ticked; untick it in
-   Settings → Export before eye-checking or timing an export. No release carried the key (`v1.19.0` predates it:
-   `git show v1.19.0:src/app/settings-types.ts | grep -c forecastDecision` prints 0), so only dev devices are affected.
-7. **Help:** paste the held-back text above; part 3's burn-chart band still has no help text (above).
+   Settings → Export before eye-checking or timing an export. The first release to carry the key, 1.20.0, already had it unticked
+   (`git show v1.19.0:src/app/settings-types.ts | grep -c forecastDecision` prints 0, `v1.20.0` prints 4), so only dev
+   devices are affected.
+7. **Help: done at the un-hide** (the SHIPPED paragraph above).
 8. **Decided 2026-10-19 — a generic forecast Ask-Claude chip: yes.** `ASK_CLAUDE_PROMPTS.forecast` carries "Why this
    P80 date?" and "How has the date moved?", which ask what the view's own `ForecastAskClaude` menu does not
    (`ask-claude-prompts.test.ts`, "has forecast chips that do not repeat the view's own menu (§502)"). Eye-check them
-   in the header menu with the view shown.
+   in the header menu (owed).
 
 ## Module map
 
@@ -457,7 +416,7 @@ EOF2
 npx vite-node group-probe.ts; rm group-probe.ts
 ```
 
-★★ **The export decision is synchronous, and that is the un-hide risk.** An export or a document download with the
+★★ **The export decision is synchronous, the one cost the un-hide accepted.** An export or a document download with the
 `forecastDecision` section ticked (off by default since gate 1, 2026-10-19) runs `whatItTakesSync` for every below-target milestone at
 the click, with no busy indicator. Measured 2026-10-18 for Task 8 (fresh task arrays, so the As-is run is included;
 three runs each): about 0.1 s for 12 open tasks and 2 below-target milestones, about 0.2–0.3 s for 60 open tasks and
@@ -599,8 +558,7 @@ Dashboard picture: a Forecast tile, a chance chip per milestone and a Next-actio
 `forecast-tile-model.ts`, `forecast-range-bar.tsx`, `dashboard-sections/dashboard-forecast-tile.tsx`,
 `milestone-horizon-strip.tsx`, `next-actions/sim-milestones.ts`; the layout side is in
 [`dashboard.md`](dashboard.md) "Forecast tile and milestone chips". Every surface here gates on
-`isSimulationActive`, never `isSimulationOn`, and has a held-back test (`showForecastView()` from
-`src/test/forecast-view.ts`).
+`isSimulationActive`, never `isSimulationOn`.
 
 - ★★★ **ONE shared run.** `computeAppForecast` now also returns `milestones` (the engine's per-milestone chances,
   from the same trials). The Dashboard panel runs it ONCE per render set and feeds the KPI strip, the Forecast tile
@@ -659,8 +617,8 @@ Dashboard picture: a Forecast tile, a chance chip per milestone and a Next-actio
 ## Budget simulation — part 3
 
 Part 3 of the surfaces design (`docs/superpowers/specs/2026-10-15-forecast-simulation-surfaces-design.md`) adds a
-simulated COST AT FINISH beside the Budget forecast's calculated one. Held back with the Forecast view like parts 1
-and 2; nothing renders or runs while `isSimulationActive` is false. Storage is untouched (nothing new is persisted).
+simulated COST AT FINISH beside the Budget forecast's calculated one. Like parts 1 and 2,
+nothing renders or runs while `isSimulationActive` is false. Storage is untouched (nothing new is persisted).
 
 - ★★★ **The calculated figure does not move.** The pace forecast ("at current pace") still drives the Budget health
   dot (`paceVacHealth`), the forecast gap and the export pace leg; the simulation sits BESIDE it. See
@@ -921,7 +879,7 @@ is. The Forecast view gains a third mode, **Scenarios** (beside Quick and What-i
 scenario on one shared axis: range bars, a compared table (P50/P80/P95 finish, chance on time by plan end, and, when the
 cost rows are on, cost at finish P80 and the chance over budget) and the milestone chances. Spec:
 `docs/superpowers/specs/2026-10-16-forecast-scenarios-and-ai-tool-design.md` (§4.1–§4.3, §4.5); the AI tool (§4.4)
-is built, see "The AI tool (§502)" below. Held back with the view like parts 1–3.
+is built, see "The AI tool (§502)" below.
 
 | File | Owns |
 |---|---|
@@ -1100,18 +1058,17 @@ EOF4
 npx vite-node scenario-probe.ts; rm scenario-probe.ts
 ```
 
-- ★★ **The Scenarios-mode axe scan runs in CI only after un-hide.** `e2e/forecast-scenarios.spec.ts` (one test: the editor
+- ★★ **The Scenarios-mode axe scan runs in CI since the un-hide.** `e2e/forecast-scenarios.spec.ts` (one test: the editor
   with one row of each kind, then the comparison, failing on critical or serious violations with the tags of
-  `e2e/a11y.spec.ts`) is `test.skip` while `"forecast"` sits in `RELEASE_HIDDEN_VIEWS`, so CI skips it. It ran
-  ONCE locally on 2026-10-17 with the view un-hidden in the working tree only (1 passed, no critical or serious
-  violations; it needed `skipTour`, as `a11y.spec.ts` does). Run it again when the view ships:
-  `PORT=3100 npx playwright test e2e/forecast-scenarios.spec.ts --project=chromium --workers=1`. Until then CI covers the
-  editor and the comparison by their unit tests only.
+  `e2e/a11y.spec.ts`; it needs `skipTour`, as `a11y.spec.ts` does) was skipped while the view was held back. It passed
+  locally on 2026-10-17 with the view un-hidden in the working tree only, and again on 2026-12-07 with the un-hide,
+  beside the seven `A11Y_VIEWS` Forecast scans (7 passed):
+  `PORT=3100 npx playwright test e2e/forecast-scenarios.spec.ts --project=chromium --workers=1`.
 
 ## Part 4 — from forecast to decision
 
-Spec `docs/superpowers/specs/2026-10-18-forecast-part-4-decision-surfaces-design.md`. Built in three PRs and held back with the view
-(the un-hide list is at the end of "HELD BACK" above). This section is the map; the detail lives where each piece is
+Spec `docs/superpowers/specs/2026-10-18-forecast-part-4-decision-surfaces-design.md`. Built in three PRs, held back with the view and
+shipped with it (the gate record is at the top of this file). This section is the map; the detail lives where each piece is
 owned, and is linked rather than restated.
 
 **Two settings, one sanitizer rule.** The target confidence (50 | 80 | 95) and the proposed scenario's id ride

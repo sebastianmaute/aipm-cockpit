@@ -11,7 +11,6 @@ import { WorkspaceProvider, useWorkspace } from "./workspace-context";
 import { defaultSettings, defaultNextActionsConfig } from "./settings-types";
 import type { DashboardModel } from "./dashboard";
 import type { Milestone, ResourcePlan, Task } from "./types";
-import { showForecastView } from "../test/forecast-view";
 
 const { computeNextActions, buildActionInput, buildWorkloadAlerts } = vi.hoisted(() => ({
   computeNextActions: vi.fn(() => []),
@@ -104,7 +103,6 @@ function AllSurfaces({ tasks }: { tasks: readonly Task[] }) {
 
 describe("one forecast run shared by every simulation surface (§502 spec §3.4)", () => {
   beforeEach(() => {
-    showForecastView();
     fc.engine.mockClear();
     fc.app.mockClear();
     fc.callers.length = 0;
