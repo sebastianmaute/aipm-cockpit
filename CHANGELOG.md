@@ -10,6 +10,13 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-07 "Munro"
+
+A feature release: the Monte Carlo schedule forecast ships. Reports → Forecast shows when the open work is likely to
+finish, how much fits by a date and each milestone's chance of landing on time, worked out from the project's own
+pace. A per-project switch brings the simulated figures, each marked as simulated, into the rest of the app. Versions
+before 1.20.0 drop the forecast's saved data, so update every device that shares a project before relying on it.
+
 ### Added
 
 - **The Monte Carlo forecast ships (§502).** Built over the last releases and held back until now, it is switched
@@ -34,6 +41,11 @@ longer carries its own changelog comment.
   Versions before 1.20.0 do not know the forecast's data: opening and saving a project there drops its saved
   scenarios, target confidence, proposal and daily forecast entries, and a document's Forecast decision block.
   Update every device that shares a project before relying on them.
+
+### Changed
+
+- **Updated libraries.** The desktop app runs Electron 45.5.0, and DOMPurify 3.5.0, the Tiptap 3.35 editor and other
+  libraries are updated.
 
 ### Fixed
 
