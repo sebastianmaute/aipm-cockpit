@@ -35,6 +35,12 @@ longer carries its own changelog comment.
   scenarios, target confidence, proposal and daily forecast entries, and a document's Forecast decision block.
   Update every device that shares a project before relying on them.
 
+### Fixed
+
+- **Scheduled jobs: the unsaved instruction text of a job deleted on another device is forgotten even when
+  the list was read again right after it appeared.** Before, a re-read that came within a moment of the list being
+  shown could keep that text in the tab's memory.
+
 ## [1.22.0] - 2026-11-28 "Flynn"
 
 A feature release about shared scheduled jobs and steadier AI. A shared scheduled job now runs on a device only after
