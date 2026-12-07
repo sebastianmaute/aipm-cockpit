@@ -186,6 +186,11 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
   useEffect(() => { jobsRef.current = jobs; }, [jobs]);
   const jobsSourceRef = useRef<string | null | undefined>(undefined);
   useEffect(() => { jobsSourceRef.current = jobsSource; }, [jobsSource]);
+  // The list last SHOWN, for the deleted-elsewhere check in `refresh` only: a layout effect, so a read started right
+  // after the list is shown (before passive effects ran) still finds it. The write paths keep the two refs above, which
+  // follow in passive effects, so an unmounting row's closing save still sees the list it was shown (a portfolio switch).
+  const shownRef = useRef<{ jobs: readonly ScheduledJob[]; source: string | null | undefined }>({ jobs: [], source: undefined });
+  useLayoutEffect(() => { shownRef.current = { jobs, source: jobsSource }; }, [jobs, jobsSource]);
   // A layout effect, so a write or read started from the commit that applies a switch (a layout effect, or an event
   // handled before passive effects ran) uses the new backend, as the section's own `activeBackendRef` does (§816).
   useLayoutEffect(() => { cfgRef.current = config; }, [config]);
@@ -231,9 +236,10 @@ export function useScheduledJobs({ config, refreshOnFocus = false, trackSaving =
       const list = await loadScheduledJobs(config);
       if (!mountedRef.current || startedAt !== generationOf(config) || backendOf(cfgRef.current) !== backendOf(config)) return;
       // A job this tab showed from the same backend and now gone was deleted elsewhere: forget any text kept for it.
-      if (jobsSourceRef.current === backendOf(config)) {
+      const shown = shownRef.current;
+      if (shown.source === backendOf(config)) {
         const keys = new Set(list.map((j) => j.key));
-        for (const gone of jobsRef.current) if (gone.key !== null && !keys.has(gone.key)) forgetLostDraft(lostDraftId(scope, jobSaveId(gone)));
+        for (const gone of shown.jobs) if (gone.key !== null && !keys.has(gone.key)) forgetLostDraft(lostDraftId(scope, jobSaveId(gone)));
       }
       // §818 — and forget this device's answers to jobs the portfolio no longer holds (never on an empty read, which
       // still rewrites any instruction text an earlier version stored as its hash).
