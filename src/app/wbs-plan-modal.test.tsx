@@ -472,7 +472,8 @@ describe("WbsPlanModal", () => {
       await userEvent.click(screen.getByRole("button", { name: t("en-US", "modalResetSize") }));
       expect(panel().style.width).toBe("");
       expect(panel().style.height).toBe("");
-      expect(panel().style.transform).toBe("translate(0px, 0px)");
+      // jsdom 31 serializes `translate(0px, 0px)` as `translate(0px)`; accept either.
+      expect(panel().style.transform).toMatch(/^translate\(0px(?:, 0px)?\)$/);
       expect(window.localStorage.getItem(SIZE)).toBeNull();
       expect(window.localStorage.getItem(POS)).toBeNull();
     });
