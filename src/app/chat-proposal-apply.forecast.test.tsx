@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // AI people protection: this file tests the feature, not the protection (`ai-people-gates.test.tsx`).
 vi.mock("./ai-privacy-context", () => import("../test/ai-privacy-unprotected"));
 import { dispatcherWrapperWith, makeDispatcherArgs } from "../test/chat-dispatcher-fixture";
-import { showForecastView } from "../test/forecast-view";
 import { applyProposal } from "./chat-proposal-apply";
 import { buildPlanRows, cascadeDeselect, type ProposedCall } from "./chat-proposal";
 import { describeProposal } from "./chat-proposal-describe";
@@ -81,7 +80,6 @@ const added = (resourceId: number) => ({ kind: "addPeople", who: { resourceId, h
 
 beforeEach(() => {
   resetMintState();
-  showForecastView();
 });
 afterEach(() => vi.restoreAllMocks());
 

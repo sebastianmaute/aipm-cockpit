@@ -2,7 +2,6 @@
 // `forecast: null` while the simulation is off, the run's result with it on.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { showForecastView } from "../test/forecast-view";
 import { Wrapper, makeProps } from "../test/workspace-section-harness";
 import { WorkspaceSection } from "./workspace-section";
 import { useWorkspace } from "./workspace-context";
@@ -62,7 +61,6 @@ async function openGantt(clicks: string[]) {
 describe("WorkspaceSection — the Gantt's forecast", () => {
   beforeEach(() => {
     gantt.props.length = 0;
-    showForecastView();
     vi.mocked(useSettings).mockReturnValue({
       settings: SETTINGS, setSettings: vi.fn(), hydrated: true, i18nReady: true, lang: "en-US",
     } as unknown as ReturnType<typeof useSettings>);
@@ -83,7 +81,6 @@ describe("WorkspaceSection — the Gantt's forecast", () => {
 describe("WorkspaceSection — the Trends P80 chart's history", () => {
   beforeEach(() => {
     trends.props.length = 0;
-    showForecastView();
     vi.mocked(useSettings).mockReturnValue({
       settings: SETTINGS, setSettings: vi.fn(), hydrated: true, i18nReady: true, lang: "en-US",
     } as unknown as ReturnType<typeof useSettings>);

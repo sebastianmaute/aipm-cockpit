@@ -44,7 +44,6 @@ vi.mock("./forecast/app-forecast", async (orig) => {
 import { useNextActions, type NextActionsDeps } from "./use-next-actions";
 import { groupNextActions } from "./next-actions/group";
 import { computeAppForecast, type AppForecast } from "./forecast/app-forecast";
-import { showForecastView } from "../test/forecast-view";
 import type { Milestone } from "./types";
 
 function action(id: string, over: Partial<SuggestedAction> = {}): SuggestedAction {
@@ -269,24 +268,15 @@ describe("useNextActions — simulated 'unlikely on time' signal (§502)", () =>
     fc.app.mockReturnValue(FAKE);
     const list = [action("a"), action("b", { score: 5, cta: { kind: "open", view: "raid", id: 2 } })];
     computeNextActions.mockReturnValue(list);
-    showForecastView();
     const { result } = setup({ milestones: MILESTONES });
     expect(result.current.nextActionGroups).toEqual(groupNextActions(list));
     expect(fc.app).not.toHaveBeenCalled();
   });
 
-  it("with the switch on but the Forecast view held back, shows no simulated group", () => {
-    fc.app.mockReturnValue(FAKE);
-    const { result } = setup({ milestones: MILESTONES, settingsOverrides: SIM_ON });
-    expect(hasSim(result.current.nextActionGroups)).toBe(false);
-    expect(fc.app).not.toHaveBeenCalled();
-  });
-
-  it("with the switch on and the view shown, adds the sim group but keeps it out of the flat list", () => {
+  it("with the switch on, adds the sim group but keeps it out of the flat list", () => {
     fc.app.mockReturnValue(FAKE);
     // One measured now action on another entity: the sim group must not change the count.
     computeNextActions.mockReturnValue([action("raid:1", { score: 70, cta: { kind: "open", view: "raid", id: 1 } })]);
-    showForecastView();
     const { result, deps } = setup({ milestones: MILESTONES, settingsOverrides: SIM_ON, plan: { ...PLAN, endDate: "2026-12-31" } });
     expect(hasSim(result.current.nextActionGroups)).toBe(true);
     expect(result.current.nextActions.some((a) => a.source === "forecast-sim")).toBe(false);
@@ -299,7 +289,6 @@ describe("useNextActions — simulated 'unlikely on time' signal (§502)", () =>
 
   it("drops a snoozed sim action", () => {
     fc.app.mockReturnValue(FAKE);
-    showForecastView();
     const { result } = setup({ milestones: MILESTONES, settingsOverrides: SIM_ON });
     const sim = result.current.nextActionGroups[0].primary;
     expect(sim.id).toBe(SIM_ID);
@@ -309,7 +298,6 @@ describe("useNextActions — simulated 'unlikely on time' signal (§502)", () =>
 
   it("does not record learning for a sim snooze, but still snoozes it", () => {
     fc.app.mockReturnValue(FAKE);
-    showForecastView();
     const { result, deps } = setup({ milestones: MILESTONES, settingsOverrides: SIM_ON });
     const sim = result.current.nextActionGroups[0].primary;
     act(() => result.current.snoozeAction(sim, 60_000));
@@ -319,7 +307,6 @@ describe("useNextActions — simulated 'unlikely on time' signal (§502)", () =>
 
   it("shows no sim group while the holidays are not ready", () => {
     fc.app.mockReturnValue(FAKE);
-    showForecastView();
     const { result } = setup({ milestones: MILESTONES, settingsOverrides: SIM_ON, holidaysReady: false });
     expect(hasSim(result.current.nextActionGroups)).toBe(false);
     expect(fc.app).not.toHaveBeenCalled();
@@ -327,14 +314,12 @@ describe("useNextActions — simulated 'unlikely on time' signal (§502)", () =>
 
   it("shows no sim group with the milestones module off", () => {
     fc.app.mockReturnValue(FAKE);
-    showForecastView();
     const features = defaultSettings.features.filter((f) => f !== "milestones");
     const { result } = setup({ milestones: MILESTONES, settingsOverrides: SIM_ON, features });
     expect(hasSim(result.current.nextActionGroups)).toBe(false);
   });
 
   it("shares the Dashboard's run", () => {
-    showForecastView();
     const deps = makeDeps({ milestones: MILESTONES, settingsOverrides: SIM_ON, plan: { ...PLAN, endDate: "2026-12-31" } });
     // What the Dashboard does: the same references, the same plan end and day.
     computeAppForecast({ tasks: deps.tasks, milestones: deps.milestones, planEnd: "2026-12-31", today: deps.today, holidaySet: deps.holidaySet });

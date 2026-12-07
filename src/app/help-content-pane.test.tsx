@@ -2,7 +2,6 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, expect, test, vi } from "vitest";
 import { HelpContentPane, helpSectionId, hiddenHelpEntryIds, type HelpEntryAction } from "./help-content-pane";
-import { showForecastView } from "../test/forecast-view";
 import { FORECAST_SIM_HELP_ID } from "./sim-explainer";
 import { HELP_ENTRIES } from "./help-content";
 import { loadI18n, t } from "./i18n";
@@ -69,7 +68,7 @@ test("a Related view link fires onNavigateView", async () => {
   expect(onNavigateView).toHaveBeenCalled();
 });
 
-test("draws no Related link to a release-hidden view", () => {
+test("draws the Related link to the shipped Forecast view (§502)", () => {
   const entry = HELP_ENTRIES.find((e) => e.id === "feature-reports");
   expect(entry?.relatedViews).toContain("forecast");
   render(<HelpContentPane lang="en-US" query="" onNavigateView={vi.fn()} />);
@@ -77,7 +76,7 @@ test("draws no Related link to a release-hidden view", () => {
   if (!section) throw new Error("section not rendered");
   const goTo = (view: "forecast" | "budget-report") => t("en-US", "helpRelationsGoToView", t("en-US", navLabelKey(view)));
   expect(within(section).getByRole("button", { name: goTo("budget-report") })).toBeInTheDocument();
-  expect(within(section).queryByRole("button", { name: goTo("forecast") })).toBeNull();
+  expect(within(section).getByRole("button", { name: goTo("forecast") })).toBeInTheDocument();
 });
 
 // jsdom has no layout → the IntersectionObserver path is not exercised; we
@@ -226,11 +225,9 @@ test("related links render the shared TextButton", () => {
   expect(conceptLink.className).toBe(primitiveClassFor(<TextButton>x</TextButton>));
 });
 
-test("hiddenHelpEntryIds withholds the simulation entry while the forecast view is held back, and not once it is shown (§502)", () => {
-  expect([...hiddenHelpEntryIds([])]).toEqual([FORECAST_SIM_HELP_ID]);
-  const shown = showForecastView();
+test("hiddenHelpEntryIds withholds nothing now the forecast view has shipped (§502)", () => {
+  expect(hiddenHelpEntryIds([]).has(FORECAST_SIM_HELP_ID)).toBe(false);
   expect(hiddenHelpEntryIds([]).size).toBe(0);
-  shown.mockRestore();
 });
 
 test("an entry action is a button or a note, exactly one: the type refuses neither and both (§502)", () => {

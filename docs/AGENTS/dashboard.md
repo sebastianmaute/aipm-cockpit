@@ -992,8 +992,8 @@ See [`forecast.md`](forecast.md) "Simulation across the app — part 1" for the 
   seen and not a popout — with or without the burn tile. Its text names both places while the tile is on the
   board (`burnTileShown`, read from the rendered board ids) and Edit project alone when it is not; then "Got it"
   hands focus to the nearest control that takes it, after the note or else before it, instead of the switch. ★ Both, and
-  the simulated KPI cells, also need `isViewEnabled("forecast", features)`: while the Forecast view is held back
-  (`RELEASE_HIDDEN_VIEWS`) none of them renders, whatever the stored switch says (`isSimulationActive`).
+  the simulated KPI cells, also need `isViewEnabled("forecast", features)` (`isSimulationActive`). The Forecast is a
+  core view, so since it shipped (§502) that is always true unless `RELEASE_HIDDEN_VIEWS` holds it back again.
 
 ### Forecast tile and milestone chips (§502 part 2)
 

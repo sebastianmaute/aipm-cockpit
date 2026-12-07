@@ -96,7 +96,7 @@ export interface ProjectsPanelProps {
   features: readonly FeatureModuleId[];
   /** Commit an edited functions set — called only when Save changed it. */
   onCommitFeatures: (features: FeatureModuleId[]) => void;
-  /** The stored Monte Carlo switch (§502); absent hides it in Edit project (held back, or a popout). */
+  /** The stored Monte Carlo switch (§502); absent hides it in Edit project (Forecast view disabled, or a popout). */
   simulation?: boolean;
   /** Commit an edited switch — called only when Save changed it. */
   onCommitSimulation?: (on: boolean) => void;

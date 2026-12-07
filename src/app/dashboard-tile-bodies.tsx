@@ -131,7 +131,7 @@ export interface TileBodyArgs {
   /** Opens Help at a concept id; the simulated cells' explainers link to it. */
   onOpenHelp?: (conceptId: string) => void;
   /** The "Use Monte Carlo forecasting" switch (§502), placed left of "Open in Budget" in the burn
-   *  tile. Built by the panel, which owns its intro anchor; absent in a popout and while held back. */
+   *  tile. Built by the panel, which owns its intro anchor; absent in a popout and while the Forecast view is disabled. */
   simSwitch?: ReactNode;
   /** Currency label for the burn-down axis — the baseline (`plan.currency`): the engine's burn-down series
    *  is `budgetHours × role.rates.external` and converts nothing — see the
@@ -177,7 +177,7 @@ export interface TileBodyArgs {
 export function buildTileBodies(a: TileBodyArgs): Partial<Record<DashboardTileId, ReactNode>> {
   const { lang, dc, model } = a;
   // §502 — the strip's chance chips come from the SAME run as the KPI strip and the Forecast tile;
-  // `a.forecast` is null while the switch is off, held back or waiting for holidays.
+  // `a.forecast` is null while the switch is off, the Forecast view is disabled or holidays are pending.
   const milestoneChances = a.forecast?.kind === "forecast" ? chancesById(a.forecast.milestones) : undefined;
   // §316 — two pending changes can share a title, so each row button is named
   // by a row-unique token.

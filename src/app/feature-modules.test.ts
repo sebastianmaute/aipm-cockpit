@@ -66,11 +66,11 @@ describe("deriveMode", () => {
 });
 
 describe("isViewEnabled", () => {
-  it("a release-hidden view is off in every mode, though no module owns it", () => {
-    expect(RELEASE_HIDDEN_VIEWS).toContain("forecast");
+  it("the shipped Forecast is a core view, on in every mode (§502)", () => {
+    expect(RELEASE_HIDDEN_VIEWS).not.toContain("forecast");
     expect(moduleForView("forecast")).toBeNull();
-    expect(isViewEnabled("forecast", ALL_MODULE_IDS)).toBe(false);
-    expect(isViewEnabled("forecast", [])).toBe(false);
+    expect(isViewEnabled("forecast", ALL_MODULE_IDS)).toBe(true);
+    expect(isViewEnabled("forecast", [])).toBe(true);
     expect(isViewEnabled("budget-report", ALL_MODULE_IDS)).toBe(true);
   });
   it("core views are always enabled, even in Simple", () => {

@@ -3,7 +3,7 @@
 // its source to a module slot, empty while it was unmounted), so the header export silently dropped the section
 // there. The menu now derives its own source from the live workspace context (`useWorkspaceForecastDecisionSource`).
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEffect } from "react";
 import type React from "react";
 
@@ -26,7 +26,6 @@ import type { Milestone, Task } from "./types";
 import type { WorkspaceForecastDecisionDeps } from "./use-forecast-decision-source";
 import { useWorkspace, WorkspaceProvider } from "./workspace-context";
 import { WorkspaceTabProvider } from "./workspace-tab-context";
-import { showForecastView } from "../test/forecast-view";
 
 const ON = { forecast: { showSimulation: true } };
 const DEPS: WorkspaceForecastDecisionDeps = {
@@ -75,9 +74,7 @@ async function exportCsv(): Promise<ExportExtras> {
 
 const inputOf = (extras: ExportExtras) => (extras.forecastDecision!() as unknown as { input: { milestones: Milestone[]; tasks: Task[] } }).input;
 
-let shown: MockInstance;
-beforeEach(() => { shown = showForecastView(); });
-afterEach(() => { cleanup(); shown.mockRestore(); swap = null; });
+afterEach(() => { cleanup(); swap = null; });
 
 describe("the header Export menu's forecast decision (§502 part 4)", () => {
   it("exports the section from the modern shell's Open Points view, where WorkspaceSection is not mounted", async () => {

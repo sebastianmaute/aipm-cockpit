@@ -3,7 +3,6 @@
 // simulation switch gates only the cost card and cost rows, inside the panel). Its own file because workspace-section.test.tsx sits at the size ratchet.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { showForecastView } from "../test/forecast-view";
 import { Wrapper, makeProps } from "../test/workspace-section-harness";
 import { WorkspaceSection } from "./workspace-section";
 import { useWorkspace } from "./workspace-context";
@@ -66,7 +65,6 @@ async function openForecast(clicks: string[]) {
 describe("WorkspaceSection — the Forecast view's budget facts", () => {
   beforeEach(() => {
     forecastPanelMock.props.length = 0;
-    showForecastView();
     mockFeatures(SETTINGS.features);
   });
   afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });

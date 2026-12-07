@@ -77,7 +77,7 @@ interface ProjectEditModalProps {
   /** Scroll the Functions part into view and focus its heading on mount. */
   focusFunctions?: boolean;
   sizeKey: string;
-  /** The stored Monte Carlo switch (§502); absent hides the control (held back, or a popout). */
+  /** The stored Monte Carlo switch (§502); absent hides the control (Forecast view disabled, or a popout). */
   simulation?: boolean;
   /** `features` is `null` when the functions equal, as a set, the `features` prop seen at open;
    *  `simulation` is `null` when the switch is unchanged since open or not shown. */

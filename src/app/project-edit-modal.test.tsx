@@ -174,7 +174,7 @@ describe("ProjectEditModal", () => {
   // --- §502: the Monte Carlo switch ----------------------------------------------
   const simSwitch = () => screen.getByRole("button", { name: new RegExp(t("en-US", "simulationShow")) });
 
-  test("without a simulation prop there is no Forecasting section (held back, or a popout)", async () => {
+  test("without a simulation prop there is no Forecasting section (Forecast view disabled, or a popout)", async () => {
     const user = userEvent.setup();
     const { onSubmit } = renderEdit();
     expect(screen.queryByRole("group", { name: t("en-US", "editProjectForecastHeading") })).toBeNull();

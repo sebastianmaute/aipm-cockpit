@@ -23,7 +23,7 @@ describe("help videos", () => {
     const mapped = Object.keys(HELP_ENTRY_VIDEOS);
     expect(mapped.length).toBeGreaterThan(0);
     for (const id of mapped) expect(ids.has(id)).toBe(true);
-    // The simulation entry is hidden while the forecast is held back; a link on it would be dead weight.
+    // No narrated video covers the simulation yet (§502); map one here when it is recorded.
     expect(mapped).not.toContain(FORECAST_SIM_HELP_ID);
   });
 

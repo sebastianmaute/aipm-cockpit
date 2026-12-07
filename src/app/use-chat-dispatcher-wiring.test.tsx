@@ -6,7 +6,6 @@
 // are mocked to capture their arguments; the workspace is the real
 // WorkspaceProvider, so the slices are the ones task-manager would read.
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { showForecastView } from "../test/forecast-view";
 import { renderHook, act } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { FiltersProvider } from "./filters-context";
@@ -260,9 +259,8 @@ describe("useChatDispatcherWiring — getForecastInput (§502)", () => {
 
   it("turns cost on only with the simulation active AND the Budget module on", () => {
     const h = mountSeeded();
+    expect(args().getForecastInput()?.run.costOn).toBe(false); // Budget on, simulation off
     act(() => { h.result.current.ws.setSettingsOverrides({ forecast: { showSimulation: true } }); });
-    expect(args().getForecastInput()?.run.costOn).toBe(false); // the Forecast view is held back
-    showForecastView();
     expect(args().getForecastInput()?.run.costOn).toBe(true);
   });
 });

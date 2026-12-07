@@ -418,7 +418,7 @@ comments).
 (`paceVacHealth`), the forecast gap and the export pace leg. The simulated cost at finish on the bundle
 (`ForecastBundle.sim`) sits beside it on the pace card, the burn charts, the tile and the change table, and nothing
 downstream of those four reads it. The Forecast view's cost card does NOT read `ForecastBundle.sim`: it computes its
-own range from the view's What-if-adjusted run (`simulateCostFromRun` in `forecast-panel.tsx`). A change that makes a health figure read `sim` changes what a held-back, opt-in estimate does to a
+own range from the view's What-if-adjusted run (`simulateCostFromRun` in `forecast-panel.tsx`). A change that makes a health figure read `sim` changes what an opt-in estimate does to a
 colour users act on. Detail: [`forecast.md`](forecast.md) "Budget simulation — part 3".
 
 ## Forecast import (§500)

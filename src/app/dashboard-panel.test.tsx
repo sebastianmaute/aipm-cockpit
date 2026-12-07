@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, type ReactNode } from "react";
@@ -17,7 +17,6 @@ import type { BudgetHistoryEntry } from "./budget-history";
 import type { BudgetBucket, RaidItem, Milestone, ChangeItem } from "./types";
 import { expectButtonOrder } from "../test/toolbar-order";
 import { isSimulationOn } from "./forecast-simulation";
-import { showForecastView } from "../test/forecast-view";
 import { FORECAST_SIM_HELP_ID } from "./sim-explainer";
 import { FOCUSABLE_SELECTOR } from "./focusables";
 import { saveLayout } from "./dashboard-layout-store";
@@ -1676,15 +1675,10 @@ describe("DashboardPanel currency labelling", () => {
     ["a drawable chart", ratedBudget],
     ["no budget to draw", []],
   ] as const)("puts the simulation switch directly left of Open in Budget with %s", (_label, budgets) => {
-    const shown = showForecastView();
-    try {
-      renderUsdDashboard(vi.fn(), [...budgets]);
-      const tile = screen.getByTestId("tile-burn");
-      expect(within(tile).getByRole("button", { name: new RegExp(t(EN, "simulationShow")) })).toBeInTheDocument();
-      expectButtonOrder(["simulationShow", "dashboardOpenBudget"], { contiguous: true });
-    } finally {
-      shown.mockRestore();
-    }
+    renderUsdDashboard(vi.fn(), [...budgets]);
+    const tile = screen.getByTestId("tile-burn");
+    expect(within(tile).getByRole("button", { name: new RegExp(t(EN, "simulationShow")) })).toBeInTheDocument();
+    expectButtonOrder(["simulationShow", "dashboardOpenBudget"], { contiguous: true });
   });
 
   it("offers no Open in Budget button without navigation (a popout)", () => {
@@ -1814,7 +1808,6 @@ describe("DashboardPanel simulation switch", () => {
   // that is vacuous (the intro's hydration gate would hide it anyway).
   const settleSettings = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
-  beforeEach(() => { showForecastView(); });
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
@@ -1930,46 +1923,6 @@ describe("DashboardPanel simulation switch", () => {
   });
 });
 
-// ── §502: hiding the Forecast view hides every simulation surface ──────────────
-describe("DashboardPanel with the forecast view held back (RELEASE_HIDDEN_VIEWS)", () => {
-  const simName = () => new RegExp(t(EN, "simulationShow"));
-  const FORECAST: appForecastModule.AppForecast = {
-    kind: "forecast", p50: "2026-11-02", p80: "2026-11-20", p95: "2026-12-10", chanceOnTime: 0.34,
-    estimateCoverage: 0.41, windowDays: 60, distribution: Int32Array.from([5, 10, 15]), trialDays: Int32Array.from([5, 10, 15]), windowDates: [], trials: 10000,
-    markers: { p50: 5, p80: 10, p95: 15 },
-    milestones: [],
-  };
-  afterEach(() => {
-    vi.restoreAllMocks();
-    localStorage.clear();
-  });
-
-  it("drops the switch, the simulated cells and the intro though the stored switch stays on", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue(FORECAST);
-    // Turn the switch on while the view is shown, then let the REAL hold-back take it away.
-    const shown = showForecastView();
-    // A fresh element each time: re-rendering the SAME element object would bail out.
-    const ui = () => <DashboardPanel {...fullProps} projectId="p-sim-hidden" />;
-    const { rerender } = render(ui(), { wrapper });
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-    await user.click(screen.getByRole("button", { name: simName() }));
-    expect(await screen.findByText(t(EN, "simulationIntroText"))).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Safe to commit, simulated" })).toBeInTheDocument();
-
-    shown.mockRestore();
-    rerender(ui());
-    expect(screen.queryByRole("button", { name: simName() })).toBeNull();
-    expect(screen.queryByText(t(EN, "simulationIntroText"))).toBeNull();
-    expect(screen.queryByRole("group", { name: "Safe to commit, simulated" })).toBeNull();
-
-    // Nothing was written: showing the view again restores the user's choice.
-    showForecastView();
-    rerender(ui());
-    expect(screen.getByRole("button", { name: simName() })).toHaveAttribute("aria-pressed", "true");
-  });
-});
-
 // ── §502: the KPI strip's simulated cells follow the switch ────────────────────
 describe("DashboardPanel simulated KPI cells", () => {
   const simName = () => new RegExp(t(EN, "simulationShow"));
@@ -1979,7 +1932,6 @@ describe("DashboardPanel simulated KPI cells", () => {
     markers: { p50: 5, p80: 10, p95: 15 },
     milestones: [],
   };
-  beforeEach(() => { showForecastView(); });
   afterEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
@@ -2095,7 +2047,6 @@ describe("DashboardPanel Forecast tile", () => {
   });
 
   it("the Forecast tile exists only while the switch is active", async () => {
-    showForecastView();
     const user = userEvent.setup();
     vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue(FORECAST);
     render(<DashboardPanel {...fullProps} projectId="p-fc-gate" />, { wrapper });
@@ -2116,21 +2067,7 @@ describe("DashboardPanel Forecast tile", () => {
     expect(screen.queryByRole("button", { name: /hidden tiles?$/ })).toBeNull();
   });
 
-  it("held back: no Forecast tile while the view is hidden though the stored switch is on", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue(FORECAST);
-    const shown = showForecastView();
-    const ui = () => <DashboardPanel {...fullProps} projectId="p-fc-held" />;
-    const { rerender } = render(ui(), { wrapper });
-    await user.click(screen.getByRole("button", { name: simName() }));
-    expect(tile()).not.toBeNull();
-    shown.mockRestore();
-    rerender(ui());
-    expect(tile()).toBeNull();
-  });
-
   it("a stored placement survives the switch going off and on", async () => {
-    showForecastView();
     const user = userEvent.setup();
     vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue(FORECAST);
     const projectId = "p-fc-place";
@@ -2154,7 +2091,6 @@ describe("DashboardPanel Forecast tile", () => {
   });
 
   it("passes no forecast while holidays are pending: the tile shows placeholders, the engine does not run", async () => {
-    showForecastView();
     const user = userEvent.setup();
     const spy = vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue(FORECAST);
     render(<DashboardPanel {...fullProps} holidaysReady={false} projectId="p-fc-pending" />, { wrapper });
@@ -2164,7 +2100,6 @@ describe("DashboardPanel Forecast tile", () => {
   });
 
   it("counts open tasks, closed ones excluded, without marking them simulated", async () => {
-    showForecastView();
     const user = userEvent.setup();
     vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue(FORECAST);
     const tasks = [
@@ -2178,7 +2113,6 @@ describe("DashboardPanel Forecast tile", () => {
   });
 
   it("hands the tile the milestones at risk from the same run", async () => {
-    showForecastView();
     const user = userEvent.setup();
     vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue({
       ...FORECAST,
@@ -2195,7 +2129,6 @@ describe("DashboardPanel Forecast tile", () => {
   // opened a disabled view. The section is gone; the engine still runs once on the context's
   // milestones so the memo stays shared with the history recorder.
   it("with the Milestones module off: no at-risk section, the engine still runs once on the same milestones", async () => {
-    showForecastView();
     const user = userEvent.setup();
     const spy = vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue({
       ...FORECAST,
@@ -2218,7 +2151,6 @@ describe("DashboardPanel Forecast tile", () => {
   });
 
   it("Open Forecast navigates to the Forecast view", async () => {
-    showForecastView();
     const user = userEvent.setup();
     vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue(FORECAST);
     const onNavigate = vi.fn();
@@ -2245,7 +2177,6 @@ describe("DashboardPanel milestone chance chips", () => {
   });
 
   it("switch on: a chip with the percent and one About these chances explainer; off again: none", async () => {
-    showForecastView();
     const user = userEvent.setup();
     vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue(FORECAST);
     render(<DashboardPanel {...fullProps} projectId="p-mc-chip" />, { wrapper });
@@ -2263,7 +2194,6 @@ describe("DashboardPanel milestone chance chips", () => {
   });
 
   it("no chip and no explainer when no milestone has a chance", async () => {
-    showForecastView();
     const user = userEvent.setup();
     vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue({
       ...FORECAST, milestones: [{ id: 1, state: "overdue" }],
@@ -2274,22 +2204,7 @@ describe("DashboardPanel milestone chance chips", () => {
     expect(about()).toHaveLength(0);
   });
 
-  it("held back: no chip while the view is hidden though the stored switch is on", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue(FORECAST);
-    const shown = showForecastView();
-    const ui = () => <DashboardPanel {...fullProps} projectId="p-mc-held" />;
-    const { rerender } = render(ui(), { wrapper });
-    await user.click(screen.getByRole("button", { name: simName() }));
-    expect(document.querySelectorAll("[data-sim-chip]")).toHaveLength(1);
-    shown.mockRestore();
-    rerender(ui());
-    expect(document.querySelectorAll("[data-sim-chip]")).toHaveLength(0);
-    expect(about()).toHaveLength(0);
-  });
-
   it("holidays pending: placeholders, no percent, the engine does not run", async () => {
-    showForecastView();
     const user = userEvent.setup();
     const spy = vi.spyOn(appForecastModule, "computeAppForecast").mockReturnValue(FORECAST);
     render(<DashboardPanel {...fullProps} milestones={[{ id: 2, name: "Beta", date: "2026-07-01", linkedTaskIds: [1] }] as Milestone[]} holidaysReady={false} projectId="p-mc-pending" />, { wrapper });

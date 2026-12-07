@@ -14,6 +14,7 @@
 import { t, type Lang, type TranslationKey } from "./i18n";
 import type { AppView } from "./nav-config";
 import { FORECAST_AXIS_EXTENSION_DAYS } from "./gantt-engine";
+import { MIN_SPEND_WORKING_DAYS } from "./forecast/constants";
 import { AI_DESTINATION_KEYS, aiDestinationKey } from "./ai-disclosure";
 
 export type HelpGroup = "concepts" | "workflows" | "features" | "automated";
@@ -38,7 +39,7 @@ export interface HelpEntry {
 /** The values a help body interpolates, so a number the code owns cannot drift from the prose (§502): the
  *  string carries `{0}`, and every surface renders it through `helpEntryBody`, never a bare `t(lang, bodyKey)`. */
 const HELP_BODY_ARGS: Partial<Record<TranslationKey, readonly number[]>> = {
-  helpConceptForecastSimBody: [FORECAST_AXIS_EXTENSION_DAYS],
+  helpConceptForecastSimBody: [FORECAST_AXIS_EXTENSION_DAYS, MIN_SPEND_WORKING_DAYS],
 };
 
 /** An entry's body text, with its interpolated values filled in. The AI entry says where the data goes,
