@@ -10,6 +10,22 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+## [1.23.1] - 2026-12-21 "Munro"
+
+A maintenance release: updated libraries for the web app and the desktop app. Nothing changes in how the app works;
+read the 1.23.0 section below for the Monte Carlo forecast.
+
+### Changed
+
+- **Updated libraries.** The desktop app runs Electron 45.7.0, the web app Next.js 16.5.0, and DOMPurify 3.5.1, MSAL
+  5.31.2, the Tiptap 3.35.2 editor and other libraries are updated.
+
+### Security
+
+- **The desktop app's updater uses a patched semver.** Every copy of the version-parsing library semver in the
+  desktop app is now on a release fixed for GHSA-rfgr-cjwv-66j6, a slow-down on crafted version ranges; the updater
+  reads version numbers from the app's own release feed. The web app's copy is updated too.
+
 ## [1.23.0] - 2026-12-07 "Munro"
 
 A feature release: the Monte Carlo schedule forecast ships. Reports → Forecast shows when the open work is likely to
