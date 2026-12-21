@@ -1056,6 +1056,7 @@ must be updated, in the same change — or `npm run compliance:check` and `src/a
 | [§819](#819-scheduled-jobs-three-settings-functions-are-far-too-long--closed-2026-11-28) | Scheduled jobs: three settings functions are far too long | — | — | **CLOSED** 2026-11-28 |
 | [§820](#820-ai-action-buttons-refresh-the-open-points-and-gantt-visual-baselines) | AI action buttons: refresh the Open Points and Gantt visual baselines | — | — | open |
 | [§821](#821-work-breakdown-open-request-refuses-with-ai-off-when-the-installation-blocks-ai--closed-2026-11-28) | Work-breakdown open request refuses with "AI off" when the installation blocks AI | — | — | **CLOSED** 2026-11-28 |
+| [§822](#822-open-points-table-the-scroll-position-sometimes-moves-after-a-print) | Open Points table: the scroll position sometimes moves after a print | — | — | open |
 <!-- INDEX:END -->
 
 ★★ **Check the table against the headings; never read it for agreement.** The rebuild makes the two
@@ -46652,3 +46653,17 @@ Expected: a distinct refusal for the deployment block whose message uses `aiDepl
 Size S.
 
 **Source:** review of the AI action button change, 2026-11-25.
+
+## 822. Open Points table: the scroll position sometimes moves after a print
+
+**Status:** OPEN 2026-12-21, found by running `npx playwright test e2e/perf-task-table.spec.ts --project=chromium --workers=1` (with `PORT=3150` and `PERF=1` set) for the 1.23.1 release; not yet reproduced by hand in a browser.
+
+**Work item:** #1085
+
+The PERF-gated probe `e2e/perf-task-table.spec.ts` sometimes fails its 1000-task step "the scroll position survives a print" (`scrollSurvivesPrint`): after scrolling about 500 rows down, emulating print media and switching it off again, the scroll position has moved by 372px against a tolerance of 45px (one estimated row, `ROW_PX`). Measured 2026-12-21 on a local Windows dev server with `PORT=3150 PERF=1 npx playwright test e2e/perf-task-table.spec.ts --project=chromium --workers=1`: on `@tanstack/react-virtual` 3.14.31, 2 of 4 runs passed and 2 failed with exactly 372px; on 3.14.28 one run failed with exactly 372px. So the failure predates the 3.14.31 bump (#1076). Not known: whether a user can see it (a table returning to a different row after Print → Cancel) or only the probe's timing is at fault (it waits `SETTLE_MS`, 300 ms, before reading the position), and why the drift is always the same 372px.
+
+What it would take: reproduce by hand at 1000 tasks with Print → Cancel, then fix the app (`use-task-row-window.ts`: the measured-heights snapshot and `initialOffset`) or the probe, whichever the reproduction points to. The probe does not run in CI.
+
+Size S to M.
+
+**Source:** pre-release probe for 1.23.1, 2026-12-21.
