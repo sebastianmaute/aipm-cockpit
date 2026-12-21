@@ -39,16 +39,6 @@ function renderModal(over: Partial<Parameters<typeof AssetPreviewModal>[0]> = {}
   return { ...utils, onClose };
 }
 
-// ★★ Every test stubs the object URL. Since jsdom 31.1.0, Vitest's jsdom
-// environment cannot read a jsdom Blob's bytes, so the real createObjectURL
-// throws inside the modal's async load: an image never renders, and the throw
-// surfaces as an unhandled rejection that fails the run even when every
-// assertion passed. The "object URL lifecycle" block re-stubs with spies.
-beforeEach(() => {
-  vi.stubGlobal("URL", { ...URL, createObjectURL: vi.fn(() => "blob:stub"), revokeObjectURL: vi.fn() });
-});
-afterEach(() => vi.unstubAllGlobals());
-
 describe("AssetPreviewModal — shell", () => {
   it("renders nothing when closed", () => {
     renderModal({ open: false });

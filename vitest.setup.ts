@@ -15,6 +15,27 @@ import { answerAiStatusDirect } from "./src/test/ai-status-fetch";
 const clockOffsetDays = parseClockOffsetDays(process.env.VITEST_CLOCK_OFFSET_DAYS);
 if (clockOffsetDays !== null) registerClockOffset(clockOffsetDays, { beforeEach, afterEach }, vi);
 
+// ★★ Vitest 5.1.2's jsdom environment cannot read a jsdom 31.1 Blob's bytes, so
+// its `URL.createObjectURL` throws "Vitest cannot read the bytes of a jsdom
+// Blob" for every Blob. Any component that mints an object URL in a test (the
+// asset preview, via `assetBytesToObjectUrl`) then dies in an async load and
+// fails the run with an unhandled rejection. Only that exact error falls back
+// to an opaque `blob:` URL; anything else still throws, and a test that stubs
+// URL itself is untouched. Remove this once Vitest reads jsdom 31.1 Blobs.
+const vitestCreateObjectUrl = URL.createObjectURL;
+let blobShimCount = 0;
+URL.createObjectURL = (obj: Blob | MediaSource): string => {
+  try {
+    return vitestCreateObjectUrl.call(URL, obj);
+  } catch (err) {
+    if (err instanceof TypeError && err.message.includes("cannot read the bytes of a jsdom Blob")) {
+      blobShimCount += 1;
+      return `blob:vitest-jsdom-shim/${blobShimCount}`;
+    }
+    throw err;
+  }
+};
+
 // ★★ Testing Library's async budget (`waitFor`, `findBy*`) is SEPARATE from
 // vitest's `testTimeout`, and raising one does not raise the other. This suite
 // already sets testTimeout/hookTimeout to 20s in vitest.config.ts because the
