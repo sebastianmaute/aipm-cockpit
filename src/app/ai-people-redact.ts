@@ -49,7 +49,8 @@
 //   another word, that word may be redacted too, as an item of its own; an ending split as "o" + "rg" may leave
 //   "rg"; a name whose words are joined only by soft hyphens (or others of `IN_WORD`), each later word starting in
 //   lower case, does not read as the full name; a zero-width space where another known person's name has its space
-//   ("Hans" + it + "peter Maier") reads as that person.
+//   ("Hans" + it + "peter Maier") reads as that person; in all capitals a soft hyphen (or another of `IN_WORD`)
+//   where another known person's name has no space reads as that person.
 // - Priority on overlap: email, IBAN, known phone, unknown phone, name.
 // - Restore keeps the user's spelling where the reply echoes it (follow-up m5, owner ruling 2026-10-31). Every
 //   spelling of a person still shares one placeholder, so the model's view is unchanged. A reply string equal to a
@@ -222,14 +223,15 @@ function wordsRe(alternatives: readonly string[], source: (alternative: string) 
 }
 
 /** How sure a word ends at a place. "unlikely": only `IN_WORD` characters before a lower-case letter, which is more
- *  often one word ("An" + soft hyphen + "lage"). "unsure": the same in a text without lower case, where a capital
+ *  often one word ("An" + soft hyphen + "lage"). "unsure": the same in a match without lower case, where a capital
  *  after them says nothing. */
 type WordBreak = "space" | "likely" | "unsure" | "unlikely";
 
 /** Where the words of a loose match can end, counted in folded letters. */
 function wordBreaks(spelling: string): ReadonlyMap<number, WordBreak> {
   const breaks = new Map<number, WordBreak>();
-  const capitals = !/\p{Ll}/u.test(spelling) && /\p{Lu}/u.test(spelling);
+  // "GROß": the sharp s often stays as it is in capitals.
+  const capitals = !/\p{Ll}/u.test(spelling.replace(/ß/g, "")) && /\p{Lu}/u.test(spelling);
   let letters = 0;
   let from = 0;
   for (const run of spelling.matchAll(/[\s\u00ad\u200b]+/g)) {
