@@ -14,8 +14,9 @@ longer carries its own changelog comment.
 
 - **AI people protection sees through hidden characters.** A soft hyphen, a zero-width space or a similar invisible
   character inside a name, an email address, a phone number or an IBAN let part or all of it reach the AI
-  unprotected. Text pasted from Word, a PDF or a web page can carry such characters. They no longer hide anything,
-  and a name written with a non-breaking hyphen is now recognised too.
+  unprotected. Text pasted from Word, a PDF or a web page can carry such characters. Known names, email addresses and
+  phone numbers and valid IBANs are now recognised with them inside, and so is a name written with a non-breaking
+  hyphen. The last letters of an unknown email address can still slip through when one splits its ending.
 
 ## [1.23.1] - 2026-12-21 "Munro"
 

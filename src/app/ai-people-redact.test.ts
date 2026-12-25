@@ -327,6 +327,55 @@ describe("characters nobody sees do not hide a person", () => {
     expect(s.redact(`DE89 3704 0044 0532 0130 00${c}ABC`)).toBe(`[IBAN 1]${c}ABC`);
   });
 
+  // A hidden character BETWEEN two items must not glue them, and nothing the plain reading finds may be lost.
+  it.each([
+    ["Anna Brandvik\u200banna@example.com", "[Person 1]\u200b[email 1]"],
+    ["Anna Brandvik\u200ebob@corp.org", "[Person 1]\u200e[email 1]"],
+    ["anna@example.com\u200bAnna Brandvik", "[email 1]\u200b[Person 1]"],
+    ["anna@example.com\u200bNext steps", "[email 1]\u200bNext steps"],
+    ["Mail\u200banna@example.com", "Mail\u200b[email 1]"],
+    ["am 01.02.2024 \u200b0301234567", "am 01.02.2024 \u200b[phone 1]"],
+    ["Ref AB12 3456 7890\u200bDE89 3704 0044 0532 0130 00", "Ref AB12 3456 7890\u200b[IBAN 1]"],
+    ["AT61 1904 3002 3457 3201\u200bDE89 3704 0044 0532 0130 00", "[IBAN 1]\u200b[IBAN 2]"],
+    ["0301234567\u200b+49 171 1234567", "[phone 2]\u200b[phone 1]"],
+    ["AB12 3456 7890\u200bAnna Brandvik", "AB12 3456 7890\u200b[Person 1]"],
+    ["Die anna@example.com\u2011Adresse", "Die [email 1]\u2011Adresse"],
+    ["Tel\u20110301234567", "Tel\u2011[phone 1]"],
+    ["\u20100301234567", "\u2010[phone 1]"],
+    // One as the separator and another inside the item.
+    ["Ask Anna\u200bBrand\u00advik today", "Ask [Person 1] today"],
+    ["IBAN\u200bDE89 37\u00ad04 0044 0532 0130 00", "IBAN\u200b[IBAN 1]"],
+    ["x\u200bAnna\u200bBrand\u200bvik\u200by", "x\u200b[Person 1]\u200by"],
+  ])("%j", (text, redacted) => {
+    const s = fresh(d());
+    expect(s.redact(text).replace("[phone 1]\u200b[phone 2]", "[phone 2]\u200b[phone 1]")).toBe(redacted);
+  });
+
+  it("a hidden character before a combining accent, or inside the domain of an unknown address", () => {
+    const s = fresh(dict(["Jörg Müller"]));
+    expect(s.redact("Mu\u200b\u0308ller")).toBe("[Person 1]");
+    expect(s.redact("x bob@corp.exam\u200bple.org y")).not.toMatch(/bob|corp|exam|ple|org/);
+  });
+
+  it("an address beside a hidden character restores as itself, not with its neighbour", () => {
+    const s = fresh(d());
+    s.redact("Mail\u200banna@example.com\u200bNext steps");
+    expect(s.restore("[email 1]")).toBe("anna@example.com");
+  });
+
+  it("a dictionary spelling whose only separator is hidden, or whose phone carries direction marks", () => {
+    const s = fresh(dict(["Anna\u200bBrandvik"], [], ["\u202a+49 171 1234567\u202c"]));
+    expect(s.redact("Anna Brandvik, +49\u00a0171\u00a01234567")).toBe("[Person 1], [phone 1]");
+  });
+
+  it("long runs of hidden characters stay fast", () => {
+    const run = "\u200b".repeat(2000);
+    const s = fresh(d());
+    const started = performance.now();
+    for (const t of [`Anna${run}`, `01${run}x`, "a\u00ad".repeat(1000), `DE89${run}`]) s.redact(t.repeat(100));
+    expect(performance.now() - started).toBeLessThan(10_000);
+  });
+
   it("the typographic hyphens match a hyphenated name", () => {
     const s = fresh(d());
     expect(s.redact("Eva\u2011Lena Sorg and Eva\u2010Lena Sorg")).toBe("[Person 1] and [Person 1]");
