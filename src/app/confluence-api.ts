@@ -1,5 +1,6 @@
 // src/app/confluence-api.ts - browser client for the same-origin Confluence proxy.
 import { parseConfluencePageId, confluenceJsonToText } from "./project-ingest";
+import { OWN_CALL_HEADERS } from "./own-call-header";
 
 export interface AtlassianCreds { siteUrl: string; email: string; apiToken: string; }
 
@@ -11,7 +12,7 @@ export async function fetchConfluencePage(url: string, creds: AtlassianCreds): P
   if (!pageId) throw new Error("page-id");
   const res = await fetch("/api/confluence/page", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...OWN_CALL_HEADERS },
     body: JSON.stringify({ pageId, ...creds }),
   });
   if (!res.ok) throw new Error(String(res.status));

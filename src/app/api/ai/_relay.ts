@@ -25,6 +25,7 @@
 import { request as httpsRequest } from "node:https";
 import type { RequestOptions } from "node:http";
 import { refuseIfDisabled } from "../_shared/integration-switch";
+import { readCappedBody } from "../_shared/request-guards";
 import { rateLimit } from "../jira/_rate-limit";
 import { AI_RELAY_MAX_REQUESTS_ENV, readRequestLimit } from "../_shared/request-limit-config";
 import { readAiGatewayConfig, type AiGatewayConfig } from "../../ai-gateway-config";
@@ -131,27 +132,6 @@ function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (origin === null) return false;
   return origin === new URL(request.url).origin;
-}
-
-/** The request body, or null when it is over the cap (declared or counted). */
-async function readCappedBody(request: Request): Promise<Uint8Array | null> {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > RELAY_MAX_BODY_BYTES) return null;
-  if (!request.body) return new Uint8Array(0);
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > RELAY_MAX_BODY_BYTES) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks);
 }
 
 /** The upstream `retry-after` (a single string value only), which the browser's retry honours
@@ -360,7 +340,7 @@ export async function relay(
   let body: Uint8Array | null = null;
   if (op === "messages") {
     try {
-      body = await readCappedBody(request);
+      body = await readCappedBody(request, RELAY_MAX_BODY_BYTES);
     } catch {
       return fail(400, "bad-request");
     }

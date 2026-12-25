@@ -17,6 +17,12 @@ longer carries its own changelog comment.
   unprotected. Text pasted from Word, a PDF or a web page can carry such characters. Known names, email addresses and
   phone numbers and valid IBANs are now recognised with them inside, and so is a name written with a non-breaking
   hyphen. The last letters of an unknown email address can still slip through when one splits its ending.
+- **Other websites can no longer use up the server's request limits.** The Jira, Confluence, TimeLog, exchange-rate
+  and dictation routes now refuse a call a browser sends from another site before counting it. Until now a page could
+  make the first four refuse everyone's real calls for a minute at a time.
+- **Upload limits hold when an upload does not state its size.** Dictation stops reading at 25 MB, and the Jira,
+  Confluence and TimeLog routes accept at most 2 MB.
+- **Pages a browser loads in advance carry the content security policy.** They could be served without it.
 
 ## [1.23.1] - 2026-12-21 "Munro"
 

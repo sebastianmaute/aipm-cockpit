@@ -7,6 +7,7 @@ import { rateLimit } from "../jira/_rate-limit";
 import { isPrivateHost, isAllowedHostSuffix } from "../_shared/proxy-ssrf";
 import { describeUpstreamError } from "../_shared/upstream-error";
 import { refuseIfDisabled } from "../_shared/integration-switch";
+import { readJsonBody, refuseCrossSite } from "../_shared/request-guards";
 
 export type TimelogCreds = { host: string; tenant: string; token: string };
 
@@ -64,24 +65,21 @@ export type TimelogRequest = {
 };
 
 /**
- * Shared entry point for every /api/timelog/* route: applies rate limiting,
- * parses the JSON body, validates credentials and path. Returns a ready-to-return
+ * Shared entry point for every /api/timelog/* route: refuses other websites' calls,
+ * applies rate limiting, parses the JSON body, validates credentials and path. Returns a ready-to-return
  * error Response on any failure, or the parsed request on success.
  */
 export async function parseTimelogRequest(
   request: Request,
 ): Promise<{ error: Response } | TimelogRequest> {
-  const refused = refuseIfDisabled("timelog"); // §762
+  const refused = refuseIfDisabled("timelog") /* §762 */ ?? refuseCrossSite(request);
   if (refused) return { error: refused };
   const limited = rateLimit(request, "timelog");
   if (limited) return { error: limited };
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return { error: Response.json({ error: "invalid-json" }, { status: 400 }) };
-  }
+  const read = await readJsonBody(request);
+  if ("error" in read) return read;
+  const { body } = read;
 
   const creds = parseCreds(body);
   if (!creds) {
