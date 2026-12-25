@@ -369,6 +369,24 @@ describe("characters nobody sees do not hide a person", () => {
     expect(s.restore("[Person 3], [Person 4]")).toBe("Leeann, Lee Ann");
   });
 
+  it.each([["Hanspeter Maier", "Hans Peter Maier"], ["Hans Peter Maier", "Hanspeter Maier"]])("word breaks pick the person, %s listed first", (...names) => {
+    const s = fresh(dict(names));
+    const who = (text: string) => s.restore("Owner: " + s.redact(text)).slice("Owner: ".length);
+    expect(who("Hans\u200bPeter Mai\u200ber")).toBe("Hans Peter Maier");
+    expect(who("Hanspeter\u200bMai\u200ber")).toBe("Hanspeter Maier");
+    expect(who("Hanspeter\u00adMai\u00ader")).toBe("Hanspeter Maier");
+    expect(who("Hans\u00adPeter\u00adMaier")).toBe("Hans Peter Maier");
+  });
+
+  it("names joined by an in-word character: scripts without capitals, and a lower-case particle", () => {
+    const s = fresh(dict(["علی رضا", "王 小明", "Anna von Berg", "Jan van Dijk", "Müller Groß"]));
+    expect(s.redact("علی\u200cرضا")).toBe("[Person 1]");
+    expect(s.redact("王\u2060小明")).toBe("[Person 2]");
+    expect(s.redact("Anna\u00advon\u00adBerg")).toBe("[Person 3]");
+    expect(s.redact("Jan\u2060van\u2060Dijk")).toBe("[Person 4]");
+    expect(s.redact("Mü\u00adller\u00adGroß")).toBe("[Person 5]");
+  });
+
   it("a soft hyphen inside an ordinary word does not make a person of it", () => {
     const s = fresh(dict(["An Lage", "Anna Berg"]));
     expect(s.redact("Die An\u00adlage in An\u00adna\u00adberg")).toBe("Die An\u00adlage in An\u00adna\u00adberg");
@@ -399,6 +417,14 @@ describe("characters nobody sees do not hide a person", () => {
   it("a dictionary spelling whose only separator is hidden, or whose phone carries direction marks", () => {
     const s = fresh(dict(["Anna\u200bBrandvik"], [], ["\u202a+49 171 1234567\u202c"]));
     expect(s.redact("Anna Brandvik, +49\u00a0171\u00a01234567")).toBe("[Person 1], [phone 1]");
+  });
+
+  it("a long run of soft hyphens inside a known name stays fast", () => {
+    const run = "\u00ad".repeat(40_000);
+    const started = performance.now();
+    expect(fresh(d()).redact(`Anna${run}Brandvik, An${run}na Brandvik`)).toBe("[Person 1], [Person 1]");
+    fresh(d()).redact(`anna${run}brandvik`);
+    expect(performance.now() - started).toBeLessThan(5_000);
   });
 
   it("long runs of hidden characters stay fast", () => {

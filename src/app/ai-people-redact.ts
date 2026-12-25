@@ -46,7 +46,9 @@
 //   and U+2011 can sit inside an item or be all that separates two. A text with one is read several ways and
 //   everything ANY reading finds is redacted (`readingsOf`), the plain reading included, so such a text is never
 //   redacted less than the rules above alone would. Limits: when only a hidden character stands between an email and
-//   another word, that word may be redacted too, as an item of its own; an ending split as "o" + "rg" may leave "rg".
+//   another word, that word may be redacted too, as an item of its own; an ending split as "o" + "rg" may leave "rg"; a name whose
+//   words only soft hyphens (or others of `IN_WORD`) join, all in lower case after the first, reads as one word;
+//   a zero-width space where another known person's name has its space ("Hans" + it + "peter Maier") reads as that person.
 // - Priority on overlap: email, IBAN, known phone, unknown phone, name.
 // - Restore keeps the user's spelling where the reply echoes it (follow-up m5, owner ruling 2026-10-31). Every
 //   spelling of a person still shares one placeholder, so the model's view is unchanged. A reply string equal to a
@@ -181,8 +183,9 @@ function viewOf(original: string, hiddenAs: (c: string) => string): View {
   return { text: parts.join(""), at: (i) => map[i]! };
 }
 
-/** The LOOSE text: a hidden character that belongs inside a word is H, any other is Z, and both typographic hyphens are U+2011, so a loose pattern can allow
- *  them anywhere inside an item while a strict look-around still takes them for a boundary. */
+/** The LOOSE text: a hidden character that belongs inside a word is H, any other is Z, and both typographic hyphens
+ *  are U+2011, so a loose pattern can allow them anywhere inside an item while a strict look-around still takes them
+ *  for a boundary. */
 const H = "\u00ad";
 const Z = "\u200b";
 const looseView = (original: string): View => {
@@ -217,22 +220,34 @@ function wordsRe(alternatives: readonly string[], source: (alternative: string) 
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?=s?(?![\\p{L}\\p{N}]))`, "gu");
 }
 
-/** Which alternative a loose match is. "Hanspeter Maier" and "Hans Peter Maier" may be two people, so where several
- *  have the same letters the word breaks decide: first as `IN_WORD` tells the hidden characters apart, then with all
- *  of them as nothing, then as spaces. */
-function altFor(match: string, altOf: AltLookup): string | undefined {
-  const candidates = altOf.get(compact(match)) ?? [];
-  if (candidates.length < 2) return candidates[0];
-  const plain = match.replace(/\u2011/g, "-");
-  const readings = [["", " "], ["", ""], [" ", " "]].map(([h, z]) => normSpace(plain.replaceAll(H, h!).replaceAll(Z, z!)));
-  return readings.find((r) => candidates.includes(r)) ?? candidates[0];
+/** Where the words of a loose match can end, counted in folded letters. `true`: seen by a reader or likely. `false`:
+ *  only `IN_WORD` characters before a lower-case letter, which is more often one word ("An" + soft hyphen + "lage"). */
+function wordBreaks(spelling: string): ReadonlyMap<number, boolean> {
+  const breaks = new Map<number, boolean>();
+  let letters = 0;
+  let from = 0;
+  for (const run of spelling.matchAll(/[\s\u00ad\u200b]+/g)) {
+    letters += fold(spelling.slice(from, run.index)).length;
+    from = run.index + run[0].length;
+    breaks.set(letters, /[\s\u200b]/.test(run[0]) || !/^\p{Ll}/u.test(spelling.slice(from, from + 2)));
+  }
+  return breaks;
 }
 
-/** Whether a loose match has as many words as its alternative. A soft hyphen counts as a word break only before a
- *  capital: "An" + soft hyphen + "lage" is the word "Anlage", not the person "An Lage". */
-function hasWordsOf(alt: string, spelling: string): boolean {
-  const breaks = spelling.match(/[\s\u00ad\u200b]*[\s\u200b][\s\u00ad\u200b]*|\u00ad+(?=\p{Lu})/gu) ?? [];
-  return breaks.length + 1 >= alt.split(" ").length;
+/** Which alternative a loose match is, if any. Several can have the same letters ("Hanspeter Maier", "Hans Peter
+ *  Maier"), so the word breaks decide: all of its own must be in the match, one of them `true`, and the alternative
+ *  that explains the most `true` ones with the fewest `false` ones wins. */
+function altFor(match: string, spelling: string, altOf: AltLookup): string | undefined {
+  const breaks = wordBreaks(spelling);
+  let best: { readonly alt: string; readonly score: number } | undefined;
+  for (const alt of altOf.get(compact(match)) ?? []) {
+    let end = 0;
+    const own = alt.split(" ").slice(0, -1).map((word) => breaks.get((end += word.length)));
+    if (own.includes(undefined) || (own.length > 0 && !own.includes(true))) continue;
+    const score = own.reduce((sum, seen) => sum + (seen ? 1 : -1), 0);
+    if (best === undefined || score > best.score) best = { alt, score };
+  }
+  return best?.alt;
 }
 
 function looseNames(owner: ReadonlyMap<string, string>): ReturnType<NameMatcher["loose"]> {
@@ -601,10 +616,6 @@ class Session implements RedactionSession {
     const spans: Span[] = [];
     const { folded, map } = foldWithMap(text);
     for (const m of folded.matchAll(re)) {
-      const alt = altOf ? altFor(m[0], altOf) : normSpace(m[0]);
-      if (alt === undefined) continue;
-      const person = this.names.owner.get(alt);
-      if (person === undefined) continue;
       const start = map[m.index];
       // The match must end on a cluster boundary: the genitive look-ahead lets an
       // "s" follow, which could be the second half of one folded ß ("hanss").
@@ -612,7 +623,9 @@ class Session implements RedactionSession {
       if (map[after] === map[after - 1]) continue;
       const end = map[after];
       const spelling = text.slice(start, end);
-      if (altOf && !hasWordsOf(alt, spelling)) continue;
+      const alt = altOf ? altFor(m[0], spelling, altOf) : normSpace(m[0]);
+      const person = alt === undefined ? undefined : this.names.owner.get(alt);
+      if (alt === undefined || person === undefined) continue;
       if (!alt.includes(" ") && !this.names.ungated.has(alt) && !looksLikeAName(spelling)) continue;
       spans.push({ start, end, kind: "person", key: person, spelling });
     }
