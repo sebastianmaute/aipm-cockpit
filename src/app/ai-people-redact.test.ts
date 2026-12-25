@@ -378,6 +378,13 @@ describe("characters nobody sees do not hide a person", () => {
     expect(who("Hans\u00adPeter\u00adMaier")).toBe("Hans Peter Maier");
   });
 
+  it.each([["Hanspeter Maier", "Hans Petermaier"], ["Hans Petermaier", "Hanspeter Maier"]])("a space in the text rules out a name without one there, %s listed first", (...names) => {
+    const s = fresh(dict(names));
+    const who = (text: string) => s.restore("Owner: " + s.redact(text)).slice("Owner: ".length);
+    expect(who("Hans\u200bpeter Maier")).toBe("Hanspeter Maier");
+    expect(who("Hans Peter\u200bmaier")).toBe("Hans Petermaier");
+  });
+
   it("names joined by an in-word character: scripts without capitals, and a lower-case particle", () => {
     const s = fresh(dict(["علی رضا", "王 小明", "Anna von Berg", "Jan van Dijk", "Müller Groß"]));
     expect(s.redact("علی\u200cرضا")).toBe("[Person 1]");

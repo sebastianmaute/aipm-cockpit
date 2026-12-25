@@ -46,9 +46,10 @@
 //   and U+2011 can sit inside an item or be all that separates two. A text with one is read several ways and
 //   everything ANY reading finds is redacted (`readingsOf`), the plain reading included, so such a text is never
 //   redacted less than the rules above alone would. Limits: when only a hidden character stands between an email and
-//   another word, that word may be redacted too, as an item of its own; an ending split as "o" + "rg" may leave "rg"; a name whose
-//   words only soft hyphens (or others of `IN_WORD`) join, all in lower case after the first, reads as one word;
-//   a zero-width space where another known person's name has its space ("Hans" + it + "peter Maier") reads as that person.
+//   another word, that word may be redacted too, as an item of its own; an ending split as "o" + "rg" may leave
+//   "rg"; a name whose words are joined only by soft hyphens (or others of `IN_WORD`), each later word starting in
+//   lower case, does not read as the full name; a zero-width space where another known person's name has its space
+//   ("Hans" + it + "peter Maier") reads as that person.
 // - Priority on overlap: email, IBAN, known phone, unknown phone, name.
 // - Restore keeps the user's spelling where the reply echoes it (follow-up m5, owner ruling 2026-10-31). Every
 //   spelling of a person still shares one placeholder, so the model's view is unchanged. A reply string equal to a
@@ -220,31 +221,37 @@ function wordsRe(alternatives: readonly string[], source: (alternative: string) 
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?=s?(?![\\p{L}\\p{N}]))`, "gu");
 }
 
-/** Where the words of a loose match can end, counted in folded letters. `true`: seen by a reader or likely. `false`:
- *  only `IN_WORD` characters before a lower-case letter, which is more often one word ("An" + soft hyphen + "lage"). */
-function wordBreaks(spelling: string): ReadonlyMap<number, boolean> {
-  const breaks = new Map<number, boolean>();
+/** How sure a word ends at a place. "unlikely": only `IN_WORD` characters before a lower-case letter, which is more
+ *  often one word ("An" + soft hyphen + "lage"). */
+type WordBreak = "space" | "likely" | "unlikely";
+
+/** Where the words of a loose match can end, counted in folded letters. */
+function wordBreaks(spelling: string): ReadonlyMap<number, WordBreak> {
+  const breaks = new Map<number, WordBreak>();
   let letters = 0;
   let from = 0;
   for (const run of spelling.matchAll(/[\s\u00ad\u200b]+/g)) {
     letters += fold(spelling.slice(from, run.index)).length;
     from = run.index + run[0].length;
-    breaks.set(letters, /[\s\u200b]/.test(run[0]) || !/^\p{Ll}/u.test(spelling.slice(from, from + 2)));
+    const joined = !run[0].includes(Z) && /^\p{Ll}/u.test(spelling.slice(from, from + 2));
+    breaks.set(letters, /\s/.test(run[0]) ? "space" : joined ? "unlikely" : "likely");
   }
   return breaks;
 }
 
 /** Which alternative a loose match is, if any. Several can have the same letters ("Hanspeter Maier", "Hans Peter
- *  Maier"), so the word breaks decide: all of its own must be in the match, one of them `true`, and the alternative
- *  that explains the most `true` ones with the fewest `false` ones wins. */
+ *  Maier"), so the word breaks decide: all of its own must be in the match, not all of them unlikely, and no space of
+ *  the match may be left over. Of those the one with the most likely breaks and the fewest unlikely ones wins. */
 function altFor(match: string, spelling: string, altOf: AltLookup): string | undefined {
   const breaks = wordBreaks(spelling);
+  const spaces = [...breaks.values()].filter((b) => b === "space").length;
   let best: { readonly alt: string; readonly score: number } | undefined;
   for (const alt of altOf.get(compact(match)) ?? []) {
     let end = 0;
     const own = alt.split(" ").slice(0, -1).map((word) => breaks.get((end += word.length)));
-    if (own.includes(undefined) || (own.length > 0 && !own.includes(true))) continue;
-    const score = own.reduce((sum, seen) => sum + (seen ? 1 : -1), 0);
+    if (own.includes(undefined) || own.filter((b) => b === "space").length < spaces) continue;
+    if (own.length > 0 && own.every((b) => b === "unlikely")) continue;
+    const score = own.reduce((sum, b) => sum + (b === "unlikely" ? -1 : 1), 0);
     if (best === undefined || score > best.score) best = { alt, score };
   }
   return best?.alt;
