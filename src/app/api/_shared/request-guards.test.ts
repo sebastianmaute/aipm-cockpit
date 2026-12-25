@@ -22,6 +22,7 @@ describe("isCrossSite", () => {
     [true, { origin: "null" }],
     [false, { origin: "https://public.example", "x-forwarded-host": "public.example" }],
     [false, { origin: "https://public.example", host: "public.example" }],
+    [false, { origin: "https://public.example", "x-forwarded-host": "public.example, inner:3000" }],
     // The app's own header settles it, whatever a proxy did to the host.
     [false, { [OWN_CALL_HEADER]: "1", origin: "https://public.example", host: "10.0.0.5:3000" }],
   ])("%s for %j", (expected, headers) => {
@@ -33,6 +34,11 @@ describe("isCrossSite for a GET, which carries no Origin", () => {
   const get = (headers: Record<string, string>) => isCrossSite(new Request(URL_, { headers }));
   it("refuses one that nothing marks as ours: another page's image over plain http", () => {
     expect(get({})).toBe(true);
+  });
+  it("a tab opened before the header existed still names our host as Referer", () => {
+    expect(get({ referer: "http://cockpit.example/" })).toBe(false);
+    expect(get({ referer: "http://evil.example/cockpit.example" })).toBe(true);
+    expect(get({ referer: "not a url" })).toBe(true);
   });
   it("accepts the app's own", () => {
     expect(get({ [OWN_CALL_HEADER]: "1" })).toBe(false);

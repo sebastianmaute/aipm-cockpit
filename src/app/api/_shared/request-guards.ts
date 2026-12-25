@@ -18,8 +18,9 @@ export const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
  *    to https and localhost.
  * 3. Then `Origin`, compared by host only, since a TLS-terminating proxy changes the protocol. A browser sends it
  *    with every cross-site POST.
- * 4. A call with none of these is refused only when it is a GET: an image on another page looks exactly like that
- *    over plain http. Any other is a script or a health check.
+ * 4. A GET with none of these passes only with a `Referer` of our own host. An image on another page looks the same
+ *    over plain http, and that page can leave the `Referer` out but not forge it. Any other method without one of
+ *    these is a script or a health check.
  * NOT access control: a script can send any header. The AI relay has its own check (`api/ai/_relay.ts`).
  */
 export function isCrossSite(request: Request): boolean {
@@ -27,12 +28,19 @@ export function isCrossSite(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site");
   if (site !== null) return site !== "same-origin" && site !== "none";
   const origin = request.headers.get("origin");
-  if (origin === null) return request.method === "GET" || request.method === "HEAD";
-  const own = [new URL(request.url).host, request.headers.get("host"), request.headers.get("x-forwarded-host")];
+  if (origin !== null) return !isOwnHost(request, origin);
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  return !isOwnHost(request, request.headers.get("referer") ?? "");
+}
+
+/** Whether `url` is on a host this request was sent to. Chained proxies list several in `X-Forwarded-Host`. */
+function isOwnHost(request: Request, url: string): boolean {
+  const forwarded = (request.headers.get("x-forwarded-host") ?? "").split(",").map((h) => h.trim());
+  const own = [new URL(request.url).host, request.headers.get("host"), ...forwarded];
   try {
-    return !own.includes(new URL(origin).host);
+    return own.includes(new URL(url).host);
   } catch {
-    return true; // "null": a sandboxed frame, a local file or a page that hides where it is
+    return false; // none, or "null": a sandboxed frame, a local file or a page that hides where it is
   }
 }
 

@@ -65,8 +65,8 @@ export type TimelogRequest = {
 };
 
 /**
- * Shared entry point for every /api/timelog/* route: applies rate limiting,
- * parses the JSON body, validates credentials and path. Returns a ready-to-return
+ * Shared entry point for every /api/timelog/* route: refuses other websites' calls,
+ * applies rate limiting, parses the JSON body, validates credentials and path. Returns a ready-to-return
  * error Response on any failure, or the parsed request on success.
  */
 export async function parseTimelogRequest(
