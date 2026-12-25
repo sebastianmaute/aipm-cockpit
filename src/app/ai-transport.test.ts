@@ -1,3 +1,4 @@
+import { OWN_CALL_HEADERS } from "./own-call-header";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AiDeploymentError,
@@ -199,6 +200,7 @@ describe("postAiMessages", () => {
     expect(f.mock.calls[1][1]?.headers).toEqual({
       "x-api-key": KEY,
       "anthropic-version": "2023-06-01",
+      ...OWN_CALL_HEADERS,
       "content-type": "application/json",
     });
   });
@@ -212,6 +214,7 @@ describe("postAiMessages", () => {
     expect(f.mock.calls[1][1]?.headers).toEqual({
       "x-api-key": KEY,
       "anthropic-version": "2023-06-01",
+      ...OWN_CALL_HEADERS,
       "content-type": "application/json",
     });
   });
@@ -382,7 +385,7 @@ describe("getAiModels", () => {
     const f = stubFetch(RELAY);
     await getAiModels(KEY);
     expect(urls(f)).toEqual(["/api/ai/status", "/api/ai/models"]);
-    expect(f.mock.calls[1][1]?.headers).toEqual({ "x-api-key": KEY, "anthropic-version": "2023-06-01" });
+    expect(f.mock.calls[1][1]?.headers).toEqual({ "x-api-key": KEY, "anthropic-version": "2023-06-01", ...OWN_CALL_HEADERS });
   });
 
   it("gateway: the relay, without the browser-access header", async () => {
@@ -390,7 +393,7 @@ describe("getAiModels", () => {
     const f = stubFetch(GATEWAY);
     await getAiModels(KEY);
     expect(urls(f)).toEqual(["/api/ai/status", "/api/ai/models"]);
-    expect(f.mock.calls[1][1]?.headers).toEqual({ "x-api-key": KEY, "anthropic-version": "2023-06-01" });
+    expect(f.mock.calls[1][1]?.headers).toEqual({ "x-api-key": KEY, "anthropic-version": "2023-06-01", ...OWN_CALL_HEADERS });
   });
 });
 

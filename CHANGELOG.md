@@ -10,6 +10,11 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The AI features work when the app is opened over plain http.** At a plain http address other than localhost, the
+  server refused the app's own AI calls when an AI gateway was set up or keys were restricted to an organisation.
+
 ### Security
 
 - **AI people protection sees through hidden characters.** A soft hyphen, a zero-width space or a similar invisible
