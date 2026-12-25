@@ -35,12 +35,12 @@ export function isCrossSite(request: Request): boolean {
 
 /** Whether `url` is on a host this request was sent to. Chained proxies list several in `X-Forwarded-Host`. */
 function isOwnHost(request: Request, url: string): boolean {
-  const forwarded = (request.headers.get("x-forwarded-host") ?? "").split(",").map((h) => h.trim());
+  const forwarded = (request.headers.get("x-forwarded-host") ?? "").split(",").map((h) => h.trim()).filter(Boolean);
   const own = [new URL(request.url).host, request.headers.get("host"), ...forwarded];
   try {
     return own.includes(new URL(url).host);
   } catch {
-    return false; // none, or "null": a sandboxed frame, a local file or a page that hides where it is
+    return false; // none, or "null": a sandboxed frame or a page that hides where it is
   }
 }
 

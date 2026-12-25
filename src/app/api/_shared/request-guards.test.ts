@@ -23,6 +23,9 @@ describe("isCrossSite", () => {
     [false, { origin: "https://public.example", "x-forwarded-host": "public.example" }],
     [false, { origin: "https://public.example", host: "public.example" }],
     [false, { origin: "https://public.example", "x-forwarded-host": "public.example, inner:3000" }],
+    // A local file has an empty host, and so has a missing or half-empty list
+    [true, { origin: "file://" }],
+    [true, { origin: "file://", "x-forwarded-host": "public.example," }],
     // The app's own header settles it, whatever a proxy did to the host.
     [false, { [OWN_CALL_HEADER]: "1", origin: "https://public.example", host: "10.0.0.5:3000" }],
   ])("%s for %j", (expected, headers) => {

@@ -1201,8 +1201,8 @@ If alerting is required, a minimal sensible setup is:
   rendered HTML.
 - A second synthetic that POSTs a known-invalid body to `/api/jira/test` and
   asserts the route responds (not 5xx).
-- Not a bare GET of `/api/ecb`: it answers 400 `cross-site`, because nothing marks it as the app's own call. Send
-  the header `x-aipm-cockpit: 1` with it.
+- If you also check `/api/ecb`, send the header `x-aipm-cockpit: 1`: a bare GET answers 400 `cross-site`, because
+  nothing marks it as the app's own call.
 - Server-side error tracking (Sentry) wired into the Jira route handlers.
 
 None of this is wired in yet — flagging it explicitly so the next reader
