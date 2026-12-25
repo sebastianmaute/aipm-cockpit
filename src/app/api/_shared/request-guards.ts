@@ -1,5 +1,7 @@
 // Shared server-side checks on an incoming /api/* request, before anything is counted, parsed or sent on.
 
+import { OWN_CALL_HEADER } from "../../own-call-header";
+
 export const CROSS_SITE = "cross-site";
 export const PAYLOAD_TOO_LARGE = "payload-too-large";
 
@@ -8,25 +10,29 @@ export const PAYLOAD_TOO_LARGE = "payload-too-large";
 export const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
 
 /**
- * Whether a browser sent this for ANOTHER website. A page can make a visitor's browser call these routes without a
- * CORS preflight, and such a call would use up the request count the app's own calls share.
- * `Sec-Fetch-Site` decides when present; a browser sends it only to https and localhost. On plain http the fallback
- * is `Origin`, compared by host only, since a TLS-terminating proxy changes the protocol. `X-Forwarded-Host` counts
- * as our own host because a proxy may rewrite `Host`, and a page cannot set either header on a cross-site call.
- * ★ A call with neither header passes: it does not come from another website's page (a health check, a script, an
- * http GET from our own page). The AI relay is stricter (`isSameOrigin` in `api/ai/_relay.ts`), because its calls
- * carry the deployment's gateway token. Like that check, this is NOT access control.
+ * Whether a browser may have sent this for ANOTHER website. A page can make a visitor's browser call these routes
+ * without a CORS preflight, and such a call would use up the request count the app's own calls share.
+ * 1. The app's own calls carry `OWN_CALL_HEADER`, which such a page cannot send. This is what makes the check work
+ *    on plain http and behind any proxy.
+ * 2. Without it (a tab opened before the header existed, a script), `Sec-Fetch-Site` decides. A browser sends it only
+ *    to https and localhost.
+ * 3. Then `Origin`, compared by host only, since a TLS-terminating proxy changes the protocol. A browser sends it
+ *    with every cross-site POST.
+ * 4. A call with none of these is refused only when it is a GET: an image on another page looks exactly like that
+ *    over plain http. Any other is a script or a health check.
+ * NOT access control: a script can send any header. The AI relay has its own check (`api/ai/_relay.ts`).
  */
 export function isCrossSite(request: Request): boolean {
+  if (request.headers.has(OWN_CALL_HEADER)) return false;
   const site = request.headers.get("sec-fetch-site");
   if (site !== null) return site !== "same-origin" && site !== "none";
   const origin = request.headers.get("origin");
-  if (origin === null) return false;
+  if (origin === null) return request.method === "GET" || request.method === "HEAD";
   const own = [new URL(request.url).host, request.headers.get("host"), request.headers.get("x-forwarded-host")];
   try {
     return !own.includes(new URL(origin).host);
   } catch {
-    return true; // "null": a sandboxed frame or a local file
+    return true; // "null": a sandboxed frame, a local file or a page that hides where it is
   }
 }
 

@@ -47,7 +47,7 @@ through `describeUpstreamError`, `api/_shared/upstream-error.ts`).
 
 ### Request guards — `api/_shared/request-guards.ts`
 
-`refuseCrossSite` (400 `cross-site`, before the rate limiter), `readJsonBody` (413 over 2 MB) and `readCappedBody`
+`refuseCrossSite` (400 `cross-site`, before the rate limiter; the app's own calls carry `OWN_CALL_HEADER`), `readJsonBody` (413 over 2 MB) and `readCappedBody`
 (also the AI relay's and dictation's). `api/_shared/route-guards.sweep.test.ts` finds every `route.ts` on disk: a new
 route must refuse another website's call and honour its off switch, or be listed there with a reason.
 

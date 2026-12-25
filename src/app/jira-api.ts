@@ -24,6 +24,7 @@ import { plainToHtml } from "./sanitize-html";
 import { descriptionText } from "./rich-text-projection";
 import type { JiraConfig } from "./settings-types";
 import type { Priority, Task, TaskStatus } from "./types";
+import { OWN_CALL_HEADERS } from "./own-call-header";
 
 export type JiraCreds = Pick<JiraConfig, "siteUrl" | "email" | "apiToken">;
 
@@ -62,7 +63,7 @@ export const JIRA_MALFORMED_RESPONSE = "Malformed Jira response";
 async function post(path: string, body: unknown): Promise<unknown> {
   const res = await fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...OWN_CALL_HEADERS },
     body: JSON.stringify(body),
   });
   const data = (await res.json().catch(() => null)) as unknown;
