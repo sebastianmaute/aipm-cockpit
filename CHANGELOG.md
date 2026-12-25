@@ -12,6 +12,11 @@ longer carries its own changelog comment.
 
 ### Security
 
+- **AI people protection sees through hidden characters.** A soft hyphen, a zero-width space or a similar invisible
+  character inside a name, an email address, a phone number or an IBAN let part or all of it reach the AI
+  unprotected. Text pasted from Word, a PDF or a web page can carry such characters. Known names, email addresses and
+  phone numbers and valid IBANs are now recognised with them inside, and so is a name written with a non-breaking
+  hyphen. The last letters of an unknown email address can still slip through when one splits its ending.
 - **Other websites can no longer use up the server's request limits.** The Jira, Confluence, TimeLog, exchange-rate
   and dictation routes now refuse a call a browser sends from another site before counting it. Until now a page could
   make the first four refuse everyone's real calls for a minute at a time.
