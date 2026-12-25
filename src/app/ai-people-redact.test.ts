@@ -385,6 +385,20 @@ describe("characters nobody sees do not hide a person", () => {
     expect(who("Hans Peter\u200bmaier")).toBe("Hans Petermaier");
   });
 
+  it.each([["Hanspeter Maier", "Hans Peter Maier"], ["Hans Peter Maier", "Hanspeter Maier"]])("in all capitals a soft hyphen is no word break when another name fits, %s listed first", (...names) => {
+    const s = fresh(dict(names));
+    s.redact("HANS\u00adPETER MAIER");
+    expect(s.restore("Owner: [Person 1]")).toBe("Owner: Hanspeter Maier");
+    const alone = fresh(dict(["Hans Peter Maier", "Anna Brandvik"]));
+    expect(alone.redact("HANS\u00adPETER MAIER, ANNA\u00adBRANDVIK")).toBe("[Person 1], [Person 2]");
+  });
+
+  it("a hidden character after the plus of a known phone stays out of the text around it", () => {
+    const s = fresh(d());
+    expect(s.redact("+\u200e49 171 1234567")).toBe("[phone 1]");
+    expect(s.restore("Call [phone 1]")).toBe("Call +49 171 1234567");
+  });
+
   it("names joined by an in-word character: scripts without capitals, and a lower-case particle", () => {
     const s = fresh(dict(["علی رضا", "王 小明", "Anna von Berg", "Jan van Dijk", "Müller Groß"]));
     expect(s.redact("علی\u200cرضا")).toBe("[Person 1]");
