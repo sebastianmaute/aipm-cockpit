@@ -71,7 +71,7 @@
 - **`/api/stt` proxy (`api/stt/route.ts` + `_helpers.ts`):** browser → same-origin `/api/stt` (NO new CSP
   host); REUSES `proxy-ssrf` `isPrivateHost` + https-only on the USER-configured BYO base URL (no fixed
   apex allowlist — inherent BYO residual, documented), REFUSES upstream redirects (3xx→502, closes
-  redirect-SSRF), content-length + post-parse file-size cap (25MB), Bearer key only outbound, never logged.
+  redirect-SSRF), 25MB cap applied while the upload is read (`readCappedBody`), declared or not, Bearer key only outbound, never logged.
   `settings.dictation` = `{ engine: "web-speech"|"stt", sttBaseUrl?, sttModel?, sttApiKey?(sealed 5th SecretId), hotkey? }`.
 
 ### AI master switch + integration disclaimer

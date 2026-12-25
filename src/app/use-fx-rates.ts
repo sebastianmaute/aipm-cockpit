@@ -2,6 +2,7 @@
 import { useCallback, useState } from "react";
 import { sanitizeFxRates } from "./sanitize";
 import type { FxRates } from "./types";
+import { OWN_CALL_HEADERS } from "./own-call-header";
 
 /**
  * Fetches ECB rates from /api/ecb on demand. `onLoaded` receives the sanitized
@@ -21,7 +22,7 @@ export function useFxRates(onLoaded: (fx: FxRates) => void) {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/ecb");
+      const res = await fetch("/api/ecb", { headers: OWN_CALL_HEADERS });
       const body = await res.json();
       if (!res.ok) throw new Error(typeof body?.error === "string" ? body.error : `HTTP ${res.status}`);
       const fx = sanitizeFxRates(body);
