@@ -45,8 +45,8 @@
 // - Characters nobody sees (a soft hyphen, a zero-width space, a direction mark) and the typographic hyphens U+2010
 //   and U+2011 can sit inside an item or be all that separates two. A text with one is read several ways and
 //   everything ANY reading finds is redacted (`readingsOf`), the plain reading included, so such a text is never
-//   redacted less than the rules above alone would. Limit: when only a hidden character stands between an unknown
-//   email and another word, the word before it may be redacted too, and an ending split as "o" + "rg" may leave "rg".
+//   redacted less than the rules above alone would. Limits: when only a hidden character stands between an email and
+//   another word, that word may be redacted too, as an item of its own; an ending split as "o" + "rg" may leave "rg".
 // - Priority on overlap: email, IBAN, known phone, unknown phone, name.
 // - Restore keeps the user's spelling where the reply echoes it (follow-up m5, owner ruling 2026-10-31). Every
 //   spelling of a person still shares one placeholder, so the model's view is unchanged. A reply string equal to a
@@ -195,10 +195,12 @@ const looseLiteral = (literal: string): string =>
 // --- the person matcher -----------------------------------------------------
 
 /** `ungated`: folded one-word entries some dictionary spelling of which fails the case gate (R1). */
+/** The alternatives a loose match can be, by what is left without anything between the letters. */
+type AltLookup = ReadonlyMap<string, readonly string[]>;
 type NameMatcher = {
   readonly re: RegExp | null; readonly owner: ReadonlyMap<string, string>; readonly ungated: ReadonlySet<string>;
   /** Full names of two or more words, then every alternative, with hidden characters allowed anywhere. Built on first use. */
-  readonly loose: () => { readonly full: RegExp | null; readonly all: RegExp | null; readonly altOf: ReadonlyMap<string, string> };
+  readonly loose: () => { readonly full: RegExp | null; readonly all: RegExp | null; readonly altOf: AltLookup };
 };
 const NO_NAMES: NameMatcher = {
   re: null, owner: new Map(), ungated: new Set(), loose: () => ({ full: null, all: null, altOf: new Map() }),
@@ -214,13 +216,25 @@ function wordsRe(alternatives: readonly string[], source: (alternative: string) 
   return new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?=s?(?![\\p{L}\\p{N}]))`, "gu");
 }
 
+/** Which alternative a loose match is. "Hanspeter Maier" and "Hans Peter Maier" may be two people, so where several
+ *  have the same letters the word breaks decide: hidden characters as nothing, then as spaces. */
+function altFor(match: string, altOf: AltLookup): string | undefined {
+  const candidates = altOf.get(compact(match)) ?? [];
+  if (candidates.length < 2) return candidates[0];
+  const plain = match.replace(/\u2011/g, "-");
+  const readings = [plain.replaceAll(H, ""), plain.replaceAll(H, " ")].map(normSpace);
+  return readings.find((r) => candidates.includes(r)) ?? candidates[0];
+}
+
 function looseNames(owner: ReadonlyMap<string, string>): ReturnType<NameMatcher["loose"]> {
   const alts = [...owner.keys()];
   const source = (alt: string) => alt.split(" ").map(looseLiteral).join(`[\\s${H}]+`);
+  const altOf = new Map<string, string[]>();
+  for (const a of alts) altOf.set(compact(a), [...(altOf.get(compact(a)) ?? []), a]);
   return {
     full: wordsRe(alts.filter((a) => a.includes(" ")), source),
     all: wordsRe(alts, source),
-    altOf: new Map(alts.map((a) => [compact(a), a])),
+    altOf,
   };
 }
 
@@ -251,7 +265,9 @@ function buildNameMatcher(names: readonly string[], canonical: Map<string, strin
   }
   const tokenOwners = new Map<string, Set<string>>();
   for (const [key, tokens] of multi) {
-    const spelled = (canonical.get(key) ?? key).split(" ");
+    const stored = (canonical.get(key) ?? key).split(" ");
+    // A stored name whose words only a hidden character separates has its words here too.
+    const spelled = stored.length === tokens.length ? stored : visible(spaced(canonical.get(key) ?? key)).split(" ");
     tokens.forEach((t, i) => {
       tokenOwners.set(t, (tokenOwners.get(t) ?? new Set()).add(key));
       const k = tokenKey(key, t);
@@ -523,7 +539,7 @@ class Session implements RedactionSession {
     const looseAll = (re: RegExp | null) =>
       re ? [...loose.text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length })) : [];
 
-    // 1. What cannot be anything else: a full name, email or phone the project knows, and an IBAN with a valid checksum.
+    // 1. The most certain: a full name, email or phone the project knows, and an IBAN with a valid checksum.
     const { full, all, altOf } = this.names.loose();
     const known = onto(loose, looseAll(this.looseEmails).map((m) => looseSpan(m, "email")));
     add(known);
@@ -570,12 +586,12 @@ class Session implements RedactionSession {
   }
 
   /** `altOf`: `text` is the loose text, and a match is looked up without what stands between its letters. */
-  private nameSpans(text: string, re: RegExp | null, altOf?: ReadonlyMap<string, string>): Span[] {
+  private nameSpans(text: string, re: RegExp | null, altOf?: AltLookup): Span[] {
     if (!re) return [];
     const spans: Span[] = [];
     const { folded, map } = foldWithMap(text);
     for (const m of folded.matchAll(re)) {
-      const alt = altOf ? altOf.get(compact(m[0])) : normSpace(m[0]);
+      const alt = altOf ? altFor(m[0], altOf) : normSpace(m[0]);
       if (alt === undefined) continue;
       const person = this.names.owner.get(alt);
       if (person === undefined) continue;

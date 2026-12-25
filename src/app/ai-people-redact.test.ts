@@ -357,6 +357,22 @@ describe("characters nobody sees do not hide a person", () => {
     expect(s.redact("x bob@corp.exam\u200bple.org y")).not.toMatch(/bob|corp|exam|ple|org/);
   });
 
+  it("two people whose names differ only in a space stay two people", () => {
+    const s = fresh(dict(["Hanspeter Maier", "Hans Peter Maier", "Leeann", "Lee Ann"]));
+    expect(s.redact("Zu\u00adsage: Hanspeter Maier and Hans Peter Maier")).toBe("Zu\u00adsage: [Person 1] and [Person 2]");
+    expect(s.redact("Hanspeter Maier and Hans Peter Maier")).toBe("[Person 1] and [Person 2]");
+    expect(s.restore("[Person 1], [Person 2]")).toBe("Hanspeter Maier, Hans Peter Maier");
+    expect(s.redact("Hanspeter Mai\u00ader, Hans\u200bPeter\u200bMai\u00ader")).toMatch(/^\[Person 1\], \[Person \d\]$/);
+    expect(s.redact("\u200bLeeann, Lee Ann")).toBe("\u200b[Person 3], [Person 4]");
+    expect(s.restore("[Person 3], [Person 4]")).toBe("Leeann, Lee Ann");
+  });
+
+  it("a lone word of a stored name whose words only a hidden character separates keeps its spelling", () => {
+    const s = fresh(dict(["Jörg\u200bMüller"]));
+    expect(s.redact("Müller ruft an")).toBe("[Person 1] ruft an");
+    expect(s.restore("Owner: [Person 1]")).toBe("Owner: Müller");
+  });
+
   it("an address beside a hidden character restores as itself, not with its neighbour", () => {
     const s = fresh(d());
     s.redact("Mail\u200banna@example.com\u200bNext steps");
