@@ -10,6 +10,12 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The AI features work through an AI gateway on plain http.** Where the app was opened at a plain http address other
+  than localhost, the server refused its own AI calls, both with a gateway and with keys restricted to an
+  organisation.
+
 ### Security
 
 - **Other websites can no longer use up the server's request limits.** The Jira, Confluence, TimeLog, exchange-rate

@@ -700,8 +700,8 @@ What to know when running it:
   authenticate callers, so anyone who can reach the server can use the gateway with
   their own Anthropic key. The relay accepts same-origin browser calls only, which stops
   another web page from using it through a visitor's browser, and refuses a call with
-  neither a `Sec-Fetch-Site` nor an `Origin` header, which stops a plain script; a
-  script that sends one of those headers is not stopped. It still has to
+  none of the app's own header (`x-aipm-cockpit`), `Sec-Fetch-Site` and `Origin`, which
+  stops a plain script; a script that sends one of them is not stopped. It still has to
   bring a working Anthropic key, which is billed to that key and always forwarded, so
   it cannot trigger a stored provider key; the exposure is the gateway's capacity.
   The organisation's money is at risk only through the token itself, on a gateway in
