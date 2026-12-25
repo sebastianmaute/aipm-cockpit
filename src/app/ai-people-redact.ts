@@ -42,6 +42,9 @@
 //   inside "("), at least MIN_PHONE_DIGITS digits, and only space - . / ( ) as
 //   separators; date-shaped matches are rejected. A KNOWN phone is matched by
 //   its digit sequence with any of those separators.
+// - Characters nobody sees (a soft hyphen, a zero-width space, a direction mark) never hide a match: every rule
+//   above runs on the VIEWS of the text (`viewsOf`) and a match maps back onto the original, so text outside a
+//   match keeps its bytes. The typographic hyphens U+2010 and U+2011 count as "-".
 // - Priority on overlap: email, IBAN, known phone, unknown phone, name.
 // - Restore keeps the user's spelling where the reply echoes it (follow-up m5, owner ruling 2026-10-31). Every
 //   spelling of a person still shares one placeholder, so the model's view is unchanged. A reply string equal to a
@@ -131,6 +134,46 @@ const fold = (s: string) => foldWithMap(s).folded;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const normSpace = (s: string) => s.trim().replace(/\s+/g, " ");
 
+// --- characters nobody sees ---------------------------------------------------
+
+/** Characters that render as nothing: soft hyphen, zero-width characters, direction marks, variation selectors, tags. */
+const HIDDEN = /\p{Default_Ignorable_Code_Point}/gu;
+const TYPOGRAPHIC_HYPHEN = /[\u2010\u2011]/g;
+const HIDDEN_OR_TYPOGRAPHIC = /[\p{Default_Ignorable_Code_Point}\u2010\u2011]/u;
+
+/** The text as a reader sees it: no hidden characters, plain hyphens. */
+const visible = (s: string): string => s.replace(HIDDEN, "").replace(TYPOGRAPHIC_HYPHEN, "-");
+
+/** What the patterns run on. `at(i)` is the index in the original text of `text[i]`. */
+type View = { readonly text: string; readonly at: (i: number) => number };
+
+function viewWith(original: string, hiddenAs: "" | " "): View {
+  let text = "";
+  const map: number[] = [];
+  const keep = (from: number, to: number) => {
+    text += original.slice(from, to);
+    for (let i = from; i < to; i++) map.push(i);
+  };
+  let from = 0;
+  for (const m of original.matchAll(HIDDEN)) {
+    keep(from, m.index);
+    if (hiddenAs) {
+      text += hiddenAs;
+      map.push(m.index);
+    }
+    from = m.index + m[0].length;
+  }
+  keep(from, original.length);
+  return { text: text.replace(TYPOGRAPHIC_HYPHEN, "-"), at: (i) => map[i]! };
+}
+
+/** Two readings when the text has such characters: with them gone ("Brand" + soft hyphen + "vik" is one word), then
+ *  with each as a space (a zero-width space may be all that separates two words). Any other text is its own view. */
+function viewsOf(original: string): readonly View[] {
+  if (!HIDDEN_OR_TYPOGRAPHIC.test(original)) return [{ text: original, at: (i) => i }];
+  return [viewWith(original, ""), viewWith(original, " ")];
+}
+
 // --- the person matcher -----------------------------------------------------
 
 /** `ungated`: folded one-word entries some dictionary spelling of which fails the case gate (R1). */
@@ -150,7 +193,7 @@ function buildNameMatcher(names: readonly string[], canonical: Map<string, strin
   for (const raw of names) {
     const name = cleanPersonName(raw);
     if (name === null) continue;
-    const key = normSpace(fold(name));
+    const key = normSpace(fold(visible(name)));
     if (!key) continue;
     if (!canonical.has(key)) canonical.set(key, name);
     if (key.includes(" ")) multi.set(key, key.split(" "));
@@ -274,6 +317,18 @@ export function mergeBatch(accepted: readonly Span[], batch: readonly Span[]): r
   return out;
 }
 
+/** One pattern's matches from both views, sorted and disjoint: where two overlap, the longer one. With a zero-width
+ *  space before "Anna Brandvik", one view sees only the surname; the other sees the full name, and that one counts. */
+function longestOf(found: readonly Span[]): Span[] {
+  const out: Span[] = [];
+  for (const s of [...found].sort((a, b) => a.start - b.start || b.end - a.end)) {
+    const last = out[out.length - 1];
+    if (last === undefined || last.end <= s.start) out.push(s);
+    else if (s.end - s.start > last.end - last.start) out[out.length - 1] = s;
+  }
+  return out;
+}
+
 class Session implements RedactionSession {
   private signature = "";
   private names: NameMatcher = { re: null, owner: new Map(), ungated: new Set() };
@@ -309,7 +364,7 @@ class Session implements RedactionSession {
     this.cache.clear();
     this.names = buildNameMatcher(names, this.canonical.person);
     for (const e of emails) {
-      const key = e.trim().toLowerCase();
+      const key = visible(e.trim()).toLowerCase();
       if (!this.canonical.email.has(key)) this.canonical.email.set(key, e.trim());
     }
     this.knownPhones = [];
@@ -342,21 +397,32 @@ class Session implements RedactionSession {
   }
 
   /** Every span to replace, sorted and disjoint. Kinds are taken in priority order; one batch per pattern. */
-  private spansOf(text: string): readonly Span[] {
+  private spansOf(original: string): readonly Span[] {
+    const views = viewsOf(original);
+    let spans: readonly Span[] = [];
+    // A match starts and ends on a visible character, so a hidden one beside it stays in the text.
+    const take = (find: (text: string) => Span[]) => {
+      const found = views.map((v) => find(v.text).map((s) => {
+        const start = v.at(s.start);
+        const end = v.at(s.end - 1) + 1;
+        return { ...s, start, end, spelling: original.slice(start, end) };
+      }));
+      spans = mergeBatch(spans, found.length === 1 ? found[0]! : longestOf(found.flat()));
+    };
     const at = (m: RegExpExecArray) => ({ start: m.index, end: m.index + m[0].length, spelling: m[0] });
-    let spans = mergeBatch([], [...text.matchAll(EMAIL_RE)].map((m) => ({ ...at(m), kind: "email" as const, key: m[0].toLowerCase() })));
-    spans = mergeBatch(spans, [...text.matchAll(IBAN_RE)].map((m) => {
-      const iban = validIbanPrefix(m[0]);
-      return iban
-        ? { start: m.index, end: m.index + iban.length, kind: "iban" as const, key: iban.replace(/ /g, ""), spelling: iban }
-        : { ...at(m), kind: null, key: "" };
-    }));
+    take((text) => [...text.matchAll(EMAIL_RE)].map((m) => ({ ...at(m), kind: "email" as const, key: m[0].toLowerCase() })));
+    const ibans = (text: string) => [...text.matchAll(IBAN_RE)].map((m) => ({ m, iban: validIbanPrefix(m[0]) }));
+    take((text) => ibans(text).flatMap(({ m, iban }) =>
+      iban ? [{ start: m.index, end: m.index + iban.length, kind: "iban" as const, key: iban.replace(/ /g, ""), spelling: iban }] : []));
+    // After the valid ones of EVERY view: a run that fails in one view must not block the IBAN another view finds.
+    take((text) => ibans(text).flatMap(({ m, iban }) => (iban ? [] : [{ ...at(m), kind: null, key: "" }])));
     for (const { re, key } of this.knownPhones) {
-      spans = mergeBatch(spans, [...text.matchAll(re)].map((m) => ({ ...at(m), kind: "phone" as const, key })));
+      take((text) => [...text.matchAll(re)].map((m) => ({ ...at(m), kind: "phone" as const, key })));
     }
-    spans = mergeBatch(spans, [...text.matchAll(PHONE_RE)].filter((m) => phoneAccepted(m[0]))
+    take((text) => [...text.matchAll(PHONE_RE)].filter((m) => phoneAccepted(m[0]))
       .map((m) => ({ ...at(m), kind: "phone" as const, key: phoneKey(m[0]) })));
-    return mergeBatch(spans, this.nameSpans(text));
+    take((text) => this.nameSpans(text));
+    return spans;
   }
 
   private nameSpans(text: string): Span[] {
@@ -403,7 +469,7 @@ class Session implements RedactionSession {
     if (n === undefined) {
       n = this.numberOf[kind].size + 1;
       this.numberOf[kind].set(s.key, n);
-      this.restoreTo[kind].set(n, this.canonical[kind].get(s.key) ?? s.spelling);
+      this.restoreTo[kind].set(n, this.canonical[kind].get(s.key) ?? visible(s.spelling));
     }
     this.tally[kind] += 1;
     return `[${LABEL[kind]} ${n}]`;

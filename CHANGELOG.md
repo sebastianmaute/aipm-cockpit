@@ -10,6 +10,13 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+### Security
+
+- **AI people protection sees through hidden characters.** A soft hyphen, a zero-width space or a similar invisible
+  character inside a name, an email address, a phone number or an IBAN let part or all of it reach the AI
+  unprotected. Text pasted from Word, a PDF or a web page can carry such characters. They no longer hide anything,
+  and a name written with a non-breaking hyphen is now recognised too.
+
 ## [1.23.1] - 2026-12-21 "Munro"
 
 A maintenance release: updated libraries for the web app and the desktop app. Nothing changes in how the app works;

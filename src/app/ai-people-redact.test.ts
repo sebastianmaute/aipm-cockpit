@@ -303,6 +303,58 @@ describe("matching gaps (review 4, I1)", () => {
   });
 });
 
+// A pasted Word, PDF or web text carries characters nobody sees (a soft hyphen, a zero-width space, a direction mark)
+// and the typographic hyphens U+2010 / U+2011. Each one used to end a word, so the rest of a name left in clear.
+describe("characters nobody sees do not hide a person", () => {
+  const d = () => dict(["Anna Brandvik", "Eva-Lena Sorg"], ["anna@example.com"], ["+49 171 1234567"]);
+
+  it.each([
+    ["soft hyphen", "\u00ad"], ["zero-width space", "\u200b"], ["zero-width non-joiner", "\u200c"], ["word joiner", "\u2060"],
+    ["byte order mark", "\ufeff"], ["direction mark", "\u200e"], ["direction override", "\u202e"], ["tag character", "\u{e0041}"],
+  ])("a %s inside a name, an email, a phone number or an IBAN", (_label, c) => {
+    const s = fresh(d());
+    const text = `Ask Anna Brand${c}vik, bob@exam${c}ple.com, 0301${c}234567 or DE89 3704${c} 0044 0532 0130 00 today`;
+    expect(s.redact(text)).toBe("Ask [Person 1], [email 1], [phone 1] or [IBAN 1] today");
+    // The whole string comes back byte for byte.
+    expect(s.restore("Ask [Person 1], [email 1], [phone 1] or [IBAN 1] today")).toBe(text);
+  });
+
+  it.each([["zero-width space", "\u200b"], ["byte order mark", "\ufeff"]])("a %s as the only separator", (_label, c) => {
+    const s = fresh(d());
+    expect(s.redact(`Ask Anna${c}Brandvik today`)).toBe("Ask [Person 1] today");
+    expect(s.redact(`hello${c}Anna Brandvik`)).toBe(`hello${c}[Person 1]`);
+    expect(s.redact(`call${c}+49 171 1234567`)).toBe(`call${c}[phone 1]`);
+    expect(s.redact(`DE89 3704 0044 0532 0130 00${c}ABC`)).toBe(`[IBAN 1]${c}ABC`);
+  });
+
+  it("the typographic hyphens match a hyphenated name", () => {
+    const s = fresh(d());
+    expect(s.redact("Eva\u2011Lena Sorg and Eva\u2010Lena Sorg")).toBe("[Person 1] and [Person 1]");
+  });
+
+  it("an en dash stays a range, never a phone separator", () => {
+    expect(fresh(d()).redact("open 0800\u20131700")).toBe("open 0800\u20131700");
+  });
+
+  it("a hidden character in the dictionary's own spelling does not stop a match, and restores as stored", () => {
+    const s = fresh(dict(["Anna Brand\u00advik"], ["an\u200bna@example.com"]));
+    expect(s.redact("Anna Brandvik, anna@example.com")).toBe("[Person 1], [email 1]");
+    expect(s.restore("[Person 1]")).toBe("Anna Brand\u00advik");
+  });
+
+  it("an unknown email first seen with a hidden character restores without it in new text", () => {
+    const s = fresh(d());
+    s.redact("bob@exam\u00adple.com");
+    expect(s.restore("[email 1]")).toBe("bob@example.com");
+  });
+
+  it("leaves hidden characters outside a match untouched", () => {
+    const s = fresh(d());
+    const family = "\u{1f468}\u200d\u{1f469}";
+    expect(s.redact(`Zu\u00adsammen${family} \u202aAnna Brandvik\u202c`)).toBe(`Zu\u00adsammen${family} \u202a[Person 1]\u202c`);
+  });
+});
+
 describe("pattern kinds (redacted even when not in the dictionary)", () => {
   it("emails, phones and IBANs get their own placeholders and counts", () => {
     const s = fresh(dict([]));
