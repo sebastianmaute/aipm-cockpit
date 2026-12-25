@@ -198,7 +198,26 @@ describe("POST /api/stt", () => {
     expect(res.status).toBe(413);
   });
 
-  it("rejects an oversized file post-parse (chunked bypass defense)", async () => {
+  it("stops reading an upload that does not declare its size once it passes the cap", async () => {
+    let mb = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (mb >= 60) return c.close();
+        mb += 1;
+        c.enqueue(new Uint8Array(1024 * 1024));
+      },
+    });
+    const r = new Request("http://localhost/api/stt", {
+      method: "POST",
+      headers: { "x-stt-key": "sk-test", "x-forwarded-for": `198.51.100.${nextIp++}`, "content-type": "multipart/form-data; boundary=b" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect((await POST(r)).status).toBe(413);
+    expect(mb).toBeLessThan(35);
+  });
+
+  it("rejects an oversized form that does not declare its size", async () => {
     const big = new Blob([new Uint8Array(26 * 1024 * 1024)], { type: "audio/webm" }); // 26MB > 25MB cap
     const form = new FormData();
     form.append("file", big, "a.webm");

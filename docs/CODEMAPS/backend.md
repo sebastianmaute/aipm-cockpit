@@ -45,6 +45,12 @@ default; the AI relay 120 and dictation 60, each changeable by the operator thro
 `console.error` that logs status/error only — never a token or body (an upstream fetch failure goes
 through `describeUpstreamError`, `api/_shared/upstream-error.ts`).
 
+### Request guards — `api/_shared/request-guards.ts`
+
+`refuseCrossSite` (400 `cross-site`, before the rate limiter), `readJsonBody` (413 over 2 MB) and `readCappedBody`
+(also the AI relay's and dictation's). `api/_shared/route-guards.sweep.test.ts` finds every `route.ts` on disk: a new
+route must refuse another website's call and honour its off switch, or be listed there with a reason.
+
 ### Deployment switch — `api/_shared/integration-switch.ts` (§762)
 
 `refuseIfDisabled(id)` reads `AIPM_DISABLED_INTEGRATIONS` on every request and answers **503**

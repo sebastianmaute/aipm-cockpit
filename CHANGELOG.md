@@ -10,6 +10,15 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+### Security
+
+- **Other websites can no longer use up the server's request limits.** The Jira, Confluence, TimeLog, exchange-rate
+  and dictation routes now refuse a call a browser sends from another site before counting it. Until now a page could
+  make the first four refuse everyone's real calls for a minute at a time.
+- **Upload limits hold when an upload does not state its size.** Dictation stops reading at 25 MB, and the Jira,
+  Confluence and TimeLog routes accept at most 2 MB.
+- **Pages a browser loads in advance carry the content security policy.** They could be served without it.
+
 ## [1.23.1] - 2026-12-21 "Munro"
 
 A maintenance release: updated libraries for the web app and the desktop app. Nothing changes in how the app works;
