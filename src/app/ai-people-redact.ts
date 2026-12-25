@@ -49,7 +49,8 @@
 //   another word, that word may be redacted too, as an item of its own; an ending split as "o" + "rg" may leave
 //   "rg"; a name whose words are joined only by soft hyphens (or others of `IN_WORD`), each later word starting in
 //   lower case, does not read as the full name; a zero-width space where another known person's name has its space
-//   ("Hans" + it + "peter Maier") reads as that person.
+//   ("Hans" + it + "peter Maier") reads as that person; in all capitals a soft hyphen (or another of `IN_WORD`)
+//   where another known person's name has no space reads as that person.
 // - Priority on overlap: email, IBAN, known phone, unknown phone, name.
 // - Restore keeps the user's spelling where the reply echoes it (follow-up m5, owner ruling 2026-10-31). Every
 //   spelling of a person still shares one placeholder, so the model's view is unchanged. A reply string equal to a
@@ -222,26 +223,30 @@ function wordsRe(alternatives: readonly string[], source: (alternative: string) 
 }
 
 /** How sure a word ends at a place. "unlikely": only `IN_WORD` characters before a lower-case letter, which is more
- *  often one word ("An" + soft hyphen + "lage"). */
-type WordBreak = "space" | "likely" | "unlikely";
+ *  often one word ("An" + soft hyphen + "lage"). "unsure": the same in a match without lower case, where a capital
+ *  after them says nothing. */
+type WordBreak = "space" | "likely" | "unsure" | "unlikely";
 
 /** Where the words of a loose match can end, counted in folded letters. */
 function wordBreaks(spelling: string): ReadonlyMap<number, WordBreak> {
   const breaks = new Map<number, WordBreak>();
+  // "GROß": the sharp s often stays as it is in capitals.
+  const capitals = !/\p{Ll}/u.test(spelling.replace(/ß/g, "")) && /\p{Lu}/u.test(spelling);
   let letters = 0;
   let from = 0;
   for (const run of spelling.matchAll(/[\s\u00ad\u200b]+/g)) {
     letters += fold(spelling.slice(from, run.index)).length;
     from = run.index + run[0].length;
-    const joined = !run[0].includes(Z) && /^\p{Ll}/u.test(spelling.slice(from, from + 2));
-    breaks.set(letters, /\s/.test(run[0]) ? "space" : joined ? "unlikely" : "likely");
+    const next = spelling.slice(from, from + 2);
+    breaks.set(letters, /\s/.test(run[0]) ? "space" : run[0].includes(Z) ? "likely"
+      : /^\p{Ll}/u.test(next) ? "unlikely" : capitals ? "unsure" : "likely");
   }
   return breaks;
 }
 
 /** Which alternative a loose match is, if any. Several can have the same letters ("Hanspeter Maier", "Hans Peter
  *  Maier"), so the word breaks decide: all of its own must be in the match, not all of them unlikely, and no space of
- *  the match may be left over. Of those the one with the most likely breaks and the fewest unlikely ones wins. */
+ *  the match may be left over. Of those the one with the most likely breaks and the fewest others wins. */
 function altFor(match: string, spelling: string, altOf: AltLookup): string | undefined {
   const breaks = wordBreaks(spelling);
   const spaces = [...breaks.values()].filter((b) => b === "space").length;
@@ -251,7 +256,7 @@ function altFor(match: string, spelling: string, altOf: AltLookup): string | und
     const own = alt.split(" ").slice(0, -1).map((word) => breaks.get((end += word.length)));
     if (own.includes(undefined) || own.filter((b) => b === "space").length < spaces) continue;
     if (own.length > 0 && own.every((b) => b === "unlikely")) continue;
-    const score = own.reduce((sum, b) => sum + (b === "unlikely" ? -1 : 1), 0);
+    const score = own.reduce((sum, b) => sum + (b === "unlikely" || b === "unsure" ? -1 : 1), 0);
     if (best === undefined || score > best.score) best = { alt, score };
   }
   return best?.alt;
@@ -517,9 +522,11 @@ class Session implements RedactionSession {
       if (digits.length < MIN_KNOWN_PHONE_DIGITS) continue;
       const key = phoneKey(p);
       if (!this.canonical.phone.has(key)) this.canonical.phone.set(key, p.trim());
-      const plus = key.startsWith("+") ? "(?:\\+\\s*)?" : "";
-      const re = (sep: string) => new RegExp(`(?<![\\d+])${plus}${[...digits].join(sep)}(?!\\d)`, "g");
-      this.knownPhones.push({ re: re(PHONE_SEP), loose: re(LOOSE_PHONE_SEP), key });
+      const re = (sep: string, afterPlus: string) => {
+        const plus = key.startsWith("+") ? `(?:\\+${afterPlus})?` : "";
+        return new RegExp(`(?<![\\d+])${plus}${[...digits].join(sep)}(?!\\d)`, "g");
+      };
+      this.knownPhones.push({ re: re(PHONE_SEP, "\\s*"), loose: re(LOOSE_PHONE_SEP, `[\\s${H}${Z}]*`), key });
     }
   }
 

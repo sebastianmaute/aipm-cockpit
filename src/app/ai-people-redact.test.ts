@@ -385,6 +385,23 @@ describe("characters nobody sees do not hide a person", () => {
     expect(who("Hans Peter\u200bmaier")).toBe("Hans Petermaier");
   });
 
+  it.each([["Hanspeter Maier", "Hans Peter Maier"], ["Hans Peter Maier", "Hanspeter Maier"]])("in all capitals a soft hyphen is no word break when another name fits, %s listed first", (...names) => {
+    const s = fresh(dict(names));
+    s.redact("HANS\u00adPETER MAIER");
+    expect(s.restore("Owner: [Person 1]")).toBe("Owner: Hanspeter Maier");
+    const sharp = fresh(dict(names.map((n) => n.replace("Maier", "Groß"))));
+    sharp.redact("HANS\u00adPETER GROß");
+    expect(sharp.restore("Owner: [Person 1]")).toBe("Owner: Hanspeter Groß");
+    const alone = fresh(dict(["Hans Peter Maier", "Anna Brandvik"]));
+    expect(alone.redact("HANS\u00adPETER MAIER, ANNA\u00adBRANDVIK")).toBe("[Person 1], [Person 2]");
+  });
+
+  it("a hidden character after the plus of a known phone is part of the match", () => {
+    const s = fresh(d());
+    expect(s.redact("+\u200e49 171 1234567")).toBe("[phone 1]");
+    expect(s.restore("Call [phone 1]")).toBe("Call +49 171 1234567");
+  });
+
   it("names joined by an in-word character: scripts without capitals, and a lower-case particle", () => {
     const s = fresh(dict(["علی رضا", "王 小明", "Anna von Berg", "Jan van Dijk", "Müller Groß"]));
     expect(s.redact("علی\u200cرضا")).toBe("[Person 1]");
@@ -435,10 +452,11 @@ describe("characters nobody sees do not hide a person", () => {
   });
 
   it("long runs of hidden characters stay fast", () => {
-    const run = "\u200b".repeat(2000);
+    // One long run costs a quadratic pattern far more than many short ones of the same total.
+    const run = "\u200b".repeat(32_000);
     const s = fresh(d());
     const started = performance.now();
-    for (const t of [`Anna${run}`, `01${run}x`, "a\u00ad".repeat(1000), `DE89${run}`]) s.redact(t.repeat(100));
+    for (const t of [`Anna${run}`, `01${run}x`, "a\u00ad".repeat(16_000), `DE89${run}`]) s.redact(t.repeat(2));
     expect(performance.now() - started).toBeLessThan(10_000);
   });
 
