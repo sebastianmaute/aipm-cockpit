@@ -181,22 +181,23 @@ function viewOf(original: string, hiddenAs: (c: string) => string): View {
   return { text: parts.join(""), at: (i) => map[i]! };
 }
 
-/** The LOOSE text: every hidden character is H and both typographic hyphens are U+2011, so a loose pattern can allow
+/** The LOOSE text: a hidden character that belongs inside a word is H, any other is Z, and both typographic hyphens are U+2011, so a loose pattern can allow
  *  them anywhere inside an item while a strict look-around still takes them for a boundary. */
 const H = "\u00ad";
+const Z = "\u200b";
 const looseView = (original: string): View => {
-  const v = viewOf(original, () => H);
+  const v = viewOf(original, (c) => (IN_WORD.test(c) ? H : Z));
   return { ...v, text: v.text.replace(TYPOGRAPHIC_HYPHEN, "\u2011") };
 };
 /** `literal` with hidden characters allowed between any two of its characters. */
 const looseLiteral = (literal: string): string =>
-  [...literal].map((c) => (c === "-" ? "[-\\u2011]" : escapeRe(c))).join(H + "*");
+  [...literal].map((c) => (c === "-" ? "[-\\u2011]" : escapeRe(c))).join(`[${H}${Z}]*`);
 
 // --- the person matcher -----------------------------------------------------
 
-/** `ungated`: folded one-word entries some dictionary spelling of which fails the case gate (R1). */
 /** The alternatives a loose match can be, by what is left without anything between the letters. */
 type AltLookup = ReadonlyMap<string, readonly string[]>;
+/** `ungated`: folded one-word entries some dictionary spelling of which fails the case gate (R1). */
 type NameMatcher = {
   readonly re: RegExp | null; readonly owner: ReadonlyMap<string, string>; readonly ungated: ReadonlySet<string>;
   /** Full names of two or more words, then every alternative, with hidden characters allowed anywhere. Built on first use. */
@@ -206,7 +207,7 @@ const NO_NAMES: NameMatcher = {
   re: null, owner: new Map(), ungated: new Set(), loose: () => ({ full: null, all: null, altOf: new Map() }),
 };
 /** An alternative with nothing between its letters: what a loose match is looked up by. */
-const compact = (folded: string): string => folded.replace(/[\s\u00ad]+/g, "").replace(/\u2011/g, "-");
+const compact = (folded: string): string => folded.replace(/[\s\u00ad\u200b]+/g, "").replace(/\u2011/g, "-");
 
 /** Whole words, the longest first. An optional German genitive "s" may follow, OUTSIDE the match, so it stays in the
  *  text (review 4, I1). */
@@ -217,18 +218,26 @@ function wordsRe(alternatives: readonly string[], source: (alternative: string) 
 }
 
 /** Which alternative a loose match is. "Hanspeter Maier" and "Hans Peter Maier" may be two people, so where several
- *  have the same letters the word breaks decide: hidden characters as nothing, then as spaces. */
+ *  have the same letters the word breaks decide: first as `IN_WORD` tells the hidden characters apart, then with all
+ *  of them as nothing, then as spaces. */
 function altFor(match: string, altOf: AltLookup): string | undefined {
   const candidates = altOf.get(compact(match)) ?? [];
   if (candidates.length < 2) return candidates[0];
   const plain = match.replace(/\u2011/g, "-");
-  const readings = [plain.replaceAll(H, ""), plain.replaceAll(H, " ")].map(normSpace);
+  const readings = [["", " "], ["", ""], [" ", " "]].map(([h, z]) => normSpace(plain.replaceAll(H, h!).replaceAll(Z, z!)));
   return readings.find((r) => candidates.includes(r)) ?? candidates[0];
+}
+
+/** Whether a loose match has as many words as its alternative. A soft hyphen counts as a word break only before a
+ *  capital: "An" + soft hyphen + "lage" is the word "Anlage", not the person "An Lage". */
+function hasWordsOf(alt: string, spelling: string): boolean {
+  const breaks = spelling.match(/[\s\u00ad\u200b]*[\s\u200b][\s\u00ad\u200b]*|\u00ad+(?=\p{Lu})/gu) ?? [];
+  return breaks.length + 1 >= alt.split(" ").length;
 }
 
 function looseNames(owner: ReadonlyMap<string, string>): ReturnType<NameMatcher["loose"]> {
   const alts = [...owner.keys()];
-  const source = (alt: string) => alt.split(" ").map(looseLiteral).join(`[\\s${H}]+`);
+  const source = (alt: string) => alt.split(" ").map(looseLiteral).join(`[\\s${H}${Z}]+`);
   const altOf = new Map<string, string[]>();
   for (const a of alts) altOf.set(compact(a), [...(altOf.get(compact(a)) ?? []), a]);
   return {
@@ -311,10 +320,10 @@ const DATE_START = /^\(?\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?!\d)/;
 const PHONE_SEP = "[\\s\\-./()]*";
 // The same patterns over the LOOSE text (`looseView`). ★ None may START on a hidden character it could also have
 // taken from the left: a long run of them would then be scanned once per character.
-const LOOSE_EMAIL_RE = /(?<![A-Za-z0-9._%+\-\u00ad\u2011])[A-Za-z0-9._%+\-\u00ad\u2011]+@[A-Za-z0-9\-\u00ad\u2011]+(?:\.[A-Za-z0-9\-\u00ad\u2011]+)*\.\u00ad*[A-Za-z](?:\u00ad*[A-Za-z])+(?![A-Za-z0-9-])/g;
-const LOOSE_IBAN_RE = /(?<![A-Za-z0-9])[A-Z]\u00ad*[A-Z]\u00ad*\d\u00ad*\d(?:[ \u00ad]*[A-Z0-9]){11,30}/g;
-const LOOSE_PHONE_RE = /(?<![\w+\-./(])(?:\(\u00ad*)?(?:\+\u00ad*[1-9]|0\u00ad*0\u00ad*[1-9]|0\u00ad*[1-9])[\d \-./()\u00ad\u2011]*\d(?!\d)/g;
-const LOOSE_PHONE_SEP = "[\\s\\-./()\\u00ad\\u2011]*";
+const LOOSE_EMAIL_RE = /(?<![A-Za-z0-9._%+\-\u00ad\u200b\u2011])[A-Za-z0-9._%+\-\u00ad\u200b\u2011]+@[A-Za-z0-9\-\u00ad\u200b\u2011]+(?:\.[A-Za-z0-9\-\u00ad\u200b\u2011]+)*\.[\u00ad\u200b]*[A-Za-z](?:[\u00ad\u200b]*[A-Za-z])+(?![A-Za-z0-9-])/g;
+const LOOSE_IBAN_RE = /(?<![A-Za-z0-9])[A-Z][\u00ad\u200b]*[A-Z][\u00ad\u200b]*\d[\u00ad\u200b]*\d(?:[ \u00ad\u200b]*[A-Z0-9]){11,30}/g;
+const LOOSE_PHONE_RE = /(?<![\w+\-./(])(?:\([\u00ad\u200b]*)?(?:\+[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*0[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*[1-9])[\d \-./()\u00ad\u200b\u2011]*\d(?!\d)/g;
+const LOOSE_PHONE_SEP = "[\\s\\-./()\\u00ad\\u200b\\u2011]*";
 
 const digitsOf = (s: string) => s.replace(/\D/g, "");
 const phoneKey = (s: string) => (s.trim().replace(/^\(/, "").startsWith("+") ? "+" : "") + digitsOf(s);
@@ -348,7 +357,7 @@ function* looseIbans(text: string): Generator<{ start: number; end: number }> {
   for (let m = re.exec(text); m; m = re.exec(text)) {
     // Only after a letter or digit, and only where the next one does not follow directly.
     const ends = [...m[0].matchAll(/[A-Z0-9]/g)].map((c) => c.index + 1);
-    const compacted = m[0].replace(/[ \u00ad]/g, "");
+    const compacted = m[0].replace(/[ \u00ad\u200b]/g, "");
     const count = ends.findLastIndex((e, i) => !/[A-Za-z0-9]/.test(text[m.index + e] ?? "") && ibanValid(compacted.slice(0, i + 1)));
     const end = count < 0 ? 0 : ends[count]!;
     if (end > 0) yield { start: m.index, end: m.index + end };
@@ -517,12 +526,13 @@ class Session implements RedactionSession {
   /** A text with hidden characters or typographic hyphens, read four ways. Each reading adds what the ones before it
    *  left uncovered, the most certain first: it decides which placeholder an item gets, never whether it is redacted. */
   private readingsOf(original: string): readonly Span[] {
+    const hidden = (c: string | undefined) => c === H || c === Z;
     const onto = (v: View, spans: readonly Span[]): Span[] => spans.map((s) => {
       // A match never takes a hidden character at its edge with it.
       let from = s.start;
       let to = s.end;
-      while (from < to && v.text[from] === H) from++;
-      while (to > from && v.text[to - 1] === H) to--;
+      while (from < to && hidden(v.text[from])) from++;
+      while (to > from && hidden(v.text[to - 1])) to--;
       const start = v.at(from);
       const end = v.at(to - 1) + 1;
       return { ...s, start, end, spelling: original.slice(start, end) };
@@ -602,6 +612,7 @@ class Session implements RedactionSession {
       if (map[after] === map[after - 1]) continue;
       const end = map[after];
       const spelling = text.slice(start, end);
+      if (altOf && !hasWordsOf(alt, spelling)) continue;
       if (!alt.includes(" ") && !this.names.ungated.has(alt) && !looksLikeAName(spelling)) continue;
       spans.push({ start, end, kind: "person", key: person, spelling });
     }

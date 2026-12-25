@@ -362,9 +362,26 @@ describe("characters nobody sees do not hide a person", () => {
     expect(s.redact("Zu\u00adsage: Hanspeter Maier and Hans Peter Maier")).toBe("Zu\u00adsage: [Person 1] and [Person 2]");
     expect(s.redact("Hanspeter Maier and Hans Peter Maier")).toBe("[Person 1] and [Person 2]");
     expect(s.restore("[Person 1], [Person 2]")).toBe("Hanspeter Maier, Hans Peter Maier");
-    expect(s.redact("Hanspeter Mai\u00ader, Hans\u200bPeter\u200bMai\u00ader")).toMatch(/^\[Person 1\], \[Person \d\]$/);
-    expect(s.redact("\u200bLeeann, Lee Ann")).toBe("\u200b[Person 3], [Person 4]");
+    expect(s.redact("Hanspeter Mai\u00ader, Hans\u200bPeter\u200bMai\u00ader")).toBe("[Person 1], [Person 2]");
+    expect(s.redact("Hans\u200bPeter Maier")).toBe("[Person 2]");
+    expect(s.redact("Hans\u00adpeter\u200bMaier")).toBe("[Person 1]");
+    expect(s.redact("\u200bLeeann, Lee\u200bAnn")).toBe("\u200b[Person 3], [Person 4]");
     expect(s.restore("[Person 3], [Person 4]")).toBe("Leeann, Lee Ann");
+  });
+
+  it("a soft hyphen inside an ordinary word does not make a person of it", () => {
+    const s = fresh(dict(["An Lage", "Anna Berg"]));
+    expect(s.redact("Die An\u00adlage in An\u00adna\u00adberg")).toBe("Die An\u00adlage in An\u00adna\u00adberg");
+    expect(s.redact("Anna\u00adBerg")).toBe("[Person 1]");
+  });
+
+  // Each needs a reading of its own: take one away and only its row fails.
+  it.each([
+    ["the likely reading", "bob@ex\u00adample.org\u200bNext", "[email 1]\u200bNext"],
+    ["the loose pass over lone names", "Brand\u200bvik agreed", "[Person 1] agreed"],
+    ["the loose pass over unknown phones", "+\u200b49 30 1234567 or 0800\u20101234567", "[phone 1] or [phone 2]"],
+  ])("%s", (_label, text, redacted) => {
+    expect(fresh(d()).redact(text)).toBe(redacted);
   });
 
   it("a lone word of a stored name whose words only a hidden character separates keeps its spelling", () => {
