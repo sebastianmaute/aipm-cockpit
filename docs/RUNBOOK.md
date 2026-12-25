@@ -584,9 +584,9 @@ verdicts are cached per server process, and a cached pass is not checked again f
 15 minutes, unless the cache evicts it or the restriction settings change first; a key that is revoked is
 refused by Anthropic itself.
 
-The relay is not reserved for the app's own pages: it refuses a call that carries neither
-a `Sec-Fetch-Site` nor an `Origin` header, but a client outside a browser can send either,
-so it answers anyone who reaches the server and sends a key. With the restriction on, every such
+The relay is not reserved for the app's own pages: it refuses a call that carries none of
+the app's own header (`x-aipm-cockpit`), `Sec-Fetch-Site` and `Origin`, but a client outside a browser can send any
+of them, so it answers anyone who reaches the server and sends a key. With the restriction on, every such
 key is still checked, so only keys of the organisation (and of a listed workspace, when
 a list is set) get through. The relay adds no access the key does not already have.
 

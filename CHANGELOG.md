@@ -12,9 +12,8 @@ longer carries its own changelog comment.
 
 ### Fixed
 
-- **The AI features work through an AI gateway on plain http.** Where the app was opened at a plain http address other
-  than localhost, the server refused its own AI calls, both with a gateway and with keys restricted to an
-  organisation.
+- **The AI features work when the app is opened over plain http.** At a plain http address other than localhost, the
+  server refused the app's own AI calls when an AI gateway was set up or keys were restricted to an organisation.
 
 ### Security
 

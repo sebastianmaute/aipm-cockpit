@@ -116,9 +116,9 @@ type Env = Record<string, string | undefined>;
  * another site cannot send, and which works on plain http, where a browser sends no
  * `Sec-Fetch-Site` and no `Origin` with a GET. Without it (a tab opened before the relay
  * read it) `Sec-Fetch-Site` decides when present; otherwise a present `Origin` must equal
- * the origin of `request.url`. A running Next server puts `localhost` there whatever `Host`
- * says, so that last step accepts only a page opened on localhost. `X-Forwarded-Host` and
- * its peers are never consulted.
+ * the origin of `request.url`. A running Next server puts its configured host name there
+ * (`localhost` by default), never the `Host` header, so that last step accepts only a page
+ * opened at that name. `X-Forwarded-Host` and its peers are never consulted.
  * §805: a call with none of these is refused. That stops a plain script from using the
  * deployment's gateway token by accident. It is NOT access control: a script can send any
  * header. A deployment that relays through a gateway must put the server behind its
