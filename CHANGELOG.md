@@ -10,15 +10,16 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
-### Security
+## [1.23.2] - 2026-12-26 "Munro"
 
-- **AI people protection recognises IBANs and phone numbers written with non-breaking spaces.** Word, PDFs and web
-  pages often use such spaces, and an IBAN, or a phone number the project does not know, reached the AI unprotected
-  when written with them.
-- **AI people protection finds IBANs and phone numbers right after something else.** In "KW52 DE89 3704 …" the code
-  usually hid the whole IBAN. A date, a short code, an IBAN or a known phone number could hide a phone number beside it
-  that the project does not know, as in "01.02.2026 0171 …".
-  French phone numbers written in pairs ("01.23.45.67.89") were taken for dates; they are recognised now.
+A security release: AI people protection now catches names, email addresses, phone numbers and IBANs with invisible
+characters inside, and IBANs and phone numbers it missed beside other text. The server is stricter about calls from
+other websites. If you run the app on a server, reload the tabs that were open during the update.
+
+### Changed
+
+- **Updated libraries.** The web app runs Next.js 16.5.3 and the desktop app Electron 45.8.1; both bring security
+  fixes from their makers.
 
 ### Fixed
 
@@ -32,15 +33,22 @@ longer carries its own changelog comment.
   unprotected. Text pasted from Word, a PDF or a web page can carry such characters. Known names, email addresses and
   phone numbers and valid IBANs are now recognised with them inside, and so is a name written with a non-breaking
   hyphen. The last letters of an unknown email address can still slip through when one splits its ending.
+- **AI people protection recognises IBANs and phone numbers written with non-breaking spaces.** Word, PDFs and web
+  pages often use such spaces, and an IBAN, or a phone number the project does not know, reached the AI unprotected
+  when written with them.
+- **AI people protection finds IBANs and phone numbers right after something else.** In "KW52 DE89 3704 …" the code
+  usually hid the whole IBAN. A date, a short code, an IBAN or a known phone number could hide a phone number beside it
+  that the project does not know, as in "01.02.2026 0171 …". French phone numbers written in pairs ("01.23.45.67.89")
+  were taken for dates; they are recognised now. In return, a five-level code such as "01.02.03.04.05" is now taken for
+  a phone number: the AI sees a placeholder, and its reply shows the code again.
 - **Other websites can no longer use up the server's request limits.** The Jira, Confluence, TimeLog, exchange-rate
   and dictation routes now refuse a call a browser sends from another site before counting it. Until now a page could
   make the first four refuse everyone's real calls for a minute at a time.
 - **Upload limits hold when an upload does not state its size.** Dictation stops reading at 25 MB, and the Jira,
   Confluence and TimeLog routes accept at most 2 MB.
 - **Pages a browser loads in advance carry the content security policy.** They could be served without it.
-- **AI people protection tells near-identical names in capitals apart.** Of two people whose names differ only in a
-  space, the other one could come back when a soft hyphen stood in that place. A known phone number with a hidden
-  character after its plus sign no longer comes back with two.
+- **A known phone number keeps a single plus sign.** One with a hidden character after its plus sign came back from
+  the AI with two.
 
 ## [1.23.1] - 2026-12-21 "Munro"
 
