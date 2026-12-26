@@ -573,6 +573,22 @@ describe("no-break and other typographic spaces separate like a plain one", () =
     expect(s.redact("AB12 3456\u00a00301 2345 6789")).toBe("AB12 3456\u00a0[phone 2]");
   });
 
+  it.each([
+    "0301\u20112345678", "0301 23\u00ad45678", "0301 23\u200b45678", "0\u200b301 2345678",
+  ])("nor when a hidden character or a typographic hyphen is inside that phone: %j", (phone) => {
+    expect(fresh(DICT).redact(`01.02.2026\u00a0${phone}`)).toBe("01.02.2026\u00a0[phone 1]");
+  });
+
+  it("an IBAN with a zero-width space inside a group is one IBAN", () => {
+    expect(fresh(DICT).redact("DE89\u00a037\u200b04\u00a00044\u00a00532\u00a00130\u00a000")).toBe("[IBAN 1]");
+  });
+
+  it("a placeholder on its own restores with the spaces it was written with", () => {
+    const s = fresh(DICT);
+    s.redact("pay DE89\u00a03704\u00a00044\u00a00532\u00a00130\u00a000 today");
+    expect(s.restore("[IBAN 1]")).toBe("DE89\u00a03704\u00a00044\u00a00532\u00a00130\u00a000");
+  });
+
   it("leaves other text with such spaces as it is, and names and known phones as before", () => {
     const s = fresh(DICT);
     for (const t of ["10\u00a0000\u00a0EUR", "am 01.02.2026\u00a0um 09:30", "z.\u00a0B. 5\u202f%", "AB12\u00a03456\u00a07890\u00a01234\u00a05678"]) expect(s.redact(t)).toBe(t);
