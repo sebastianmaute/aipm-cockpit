@@ -126,7 +126,7 @@
     "e2e:desktop": "Smoke the PACKAGED desktop app (e2e/desktop-smoke.spec.ts): launches desktop/release/win-unpacked/, asserts the window is styled (a missing .next/static ships an app that boots and serves completely unstyled) and reports this checkout's version, and asserts the server answers on loopback while REFUSING on the machine's LAN address. Needs a prior `npm run desktop:package`; skips with a named message otherwise. Runs in NO CI job, and PLAYWRIGHT_NO_WEBSERVER=1 keeps it from booting a Next dev server it never uses"
   },
   "dependencies": {
-    "@azure/msal-browser": "^5.31.2",
+    "@azure/msal-browser": "^5.32.0",
     "@noble/hashes": "^2.5.1",
     "@tanstack/react-virtual": "3.15.3",
     "@tiptap/extension-highlight": "^3.35.3",
