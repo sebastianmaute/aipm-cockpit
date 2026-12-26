@@ -613,7 +613,7 @@ describe("no-break and other typographic spaces separate like a plain one", () =
   });
 });
 
-describe("a date or a short code in front hides no phone or IBAN", () => {
+describe("a date in front hides no phone, and a short code in front no IBAN", () => {
   it.each([
     ["01.02.2026 0171 2345678", "01.02.2026 [phone 1]"],
     ["01.02.2026 (0171) 2345678", "01.02.2026 [phone 1]"],
@@ -630,6 +630,8 @@ describe("a date or a short code in front hides no phone or IBAN", () => {
     const s = fresh(dict([]));
     expect(s.redact("Tel. 01.23.45.67.89, 06-12-24-36-48")).toBe("Tel. [phone 1], [phone 2]");
     expect(s.redact("01.23.45\u00ad.67.89")).toBe("[phone 1]");
+    expect(s.redact("01\u201123\u201145\u201167\u201189")).toBe("[phone 1]");
+    expect(s.redact("06-12-24\u201136\u201148")).toBe("[phone 2]");
   });
 
   it("dates, ranges of dates and dates with a time or an amount stay", () => {
@@ -652,10 +654,10 @@ describe("a date or a short code in front hides no phone or IBAN", () => {
   // "PO12" and the first four groups pass the checksum together by chance.
   it("an IBAN after a code that passes the checksum with part of it: nothing of it stays", () => {
     const s = fresh(dict([]));
-    for (const t of ["PO12 GB82 WEST 1234 5698 7654 32", "PO1\u00ad2 GB82 WEST 1234 5698 7654 32"]) {
+    for (const t of ["PO12 GB82 WEST 1234 5698 7654 32", "PO1\u00ad2 GB82 WEST 1234 5698 7654 32", "PO1\u200b2 GB82 WEST 1\u200b234 5698 7654 32"]) {
       const out = s.redact(t);
       expect(out).toBe("[IBAN 1] [IBAN 2]");
-      expect(s.restore(`the account is ${out}`).replace("\u00ad", "")).toBe("the account is PO12 GB82 WEST 1234 5698 7654 32");
+      expect(s.restore(`the account is ${out}`).replace(/[\u00ad\u200b]/g, "")).toBe("the account is PO12 GB82 WEST 1234 5698 7654 32");
     }
   });
 

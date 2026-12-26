@@ -40,7 +40,7 @@
 // - Emails, IBANs (mod-97 checked) and phone numbers are redacted even when not
 //   in the dictionary. An UNKNOWN phone needs a leading "+" or "0" (optionally
 //   inside "("), at least MIN_PHONE_DIGITS digits, and only space - . / ( ) as
-//   separators; a match never starts at a date, so a phone after one is found. A French number in
+//   separators; a match never starts at a date, so a phone after one and a space is found. A French number in
 //   pairs (01.23.45.67.89) starts like a date and is a phone. A KNOWN phone is matched by
 //   its digit sequence with any of those separators.
 // - An IBAN is looked for at EVERY place one could start: a short code before it ("KW52 DE89 …") reads as the start of
@@ -368,7 +368,7 @@ const LOOSE_NO_DATE = (() => {
   const h = String.raw`[\u00ad\u200b]*`;
   const d = String.raw`${h}\d`;
   const sep = String.raw`${h}[./\-\u2011]`;
-  const french = String.raw`0${h}[1-9]${h}([.\-\u2011])${d}${d}(?:${h}\1${d}${d}){3}(?!(?:${h}[.\-\u2011])?${d})`;
+  const french = String.raw`0${h}[1-9](?:(?:${h}\.${d}${d}){4}|(?:${h}[\-\u2011]${d}${d}){4})(?!(?:${h}[.\-\u2011])?${d})`;
   return String.raw`(?!(?:\(${h})?(?!${french})\d(?:${d})?${sep}${d}(?:${d})?${sep}${d}${d}(?:${d}){0,2}(?!${d}))`;
 })();
 const LOOSE_PHONE_RE = new RegExp(String.raw`(?<![\w+\-./(])${LOOSE_NO_DATE}(?:\([\u00ad\u200b]*)?(?:\+[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*0[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*[1-9])[\d \-./()\u00ad\u200b\u2011]*\d(?!\d)`, "g");
