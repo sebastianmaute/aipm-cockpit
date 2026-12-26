@@ -44,7 +44,8 @@
 //   pairs (01.23.45.67.89) starts like a date and is a phone. A KNOWN phone is matched by
 //   its digit sequence with any of those separators.
 // - An IBAN is looked for at EVERY place one could start: a short code before it ("KW52 DE89 …") reads as the start of
-//   a longer one, which fails the checksum or passes it by chance with part of the real one.
+//   a longer one, which fails the checksum or passes it by chance with part of the real one. A run that fails the
+//   checksum is not kept from the phone pattern: it may be a code and a phone ("KW52 0171 …"), or a mistyped IBAN.
 // - A typographic space (no-break, narrow, thin; text pasted from Word or a PDF has them) separates like a plain one.
 //   A text with one is read with plain spaces and as it is, and everything EITHER reading finds is redacted: the
 //   plain reading alone would run a date and the phone number after it together and then refuse both.
@@ -427,9 +428,7 @@ function phoneAccepted(match: string): boolean {
 
 // --- the session --------------------------------------------------------------
 
-/** `kind: null` reserves a range unchanged (an IBAN-shaped run that fails the
- *  checksum), so no phone pattern can match inside it. */
-type Span = { start: number; end: number; kind: Kind | null; key: string; spelling: string };
+type Span = { start: number; end: number; kind: Kind; key: string; spelling: string };
 
 const KINDS: readonly Kind[] = ["person", "email", "phone", "iban"];
 /** A redaction cache's bounds (S4): entries, and characters held (original plus redaction). */
@@ -456,15 +455,14 @@ export function mergeBatch(accepted: readonly Span[], batch: readonly Span[]): r
 }
 
 const WORDY = /[\p{L}\p{N}]/u;
-/** `accepted` plus the part of every span in `batch` it does not cover yet, so nothing either has found is left out.
- *  A part of a span is an item of its own: it restores as the text it replaced, never as the whole item.
+/** The part of every span in `batch` that `accepted` does not cover. A part of a span is an item of its own: it restores as the text it replaced, never as the whole item.
  *  `batch` is sorted by start; where two of its spans overlap, the first has the text they share. */
-function addUncovered(accepted: readonly Span[], batch: readonly Span[], original: string): readonly Span[] {
+function uncovered(accepted: readonly Span[], batch: readonly Span[], original: string): readonly Span[] {
   const added: Span[] = [];
   let i = 0;
   let done = 0;
   for (const c of batch) {
-    if (c.kind === null || c.end <= done) continue;
+    if (c.end <= done) continue;
     let from = Math.max(c.start, done);
     done = c.end;
     while (i < accepted.length && accepted[i]!.end <= from) i++;
@@ -484,6 +482,11 @@ function addUncovered(accepted: readonly Span[], batch: readonly Span[], origina
     }
     if (from < c.end) add(c.end);
   }
+  return added;
+}
+/** `accepted` plus what it does not cover of `batch`, so nothing either has found is left out. */
+function addUncovered(accepted: readonly Span[], batch: readonly Span[], original: string): readonly Span[] {
+  const added = uncovered(accepted, batch, original);
   return added.length === 0 ? accepted : [...accepted, ...added].sort((a, b) => a.start - b.start);
 }
 /** The last span of `list` overlapping each asked one. Both sorted and disjoint, so one walk over `list` serves all. */
@@ -638,24 +641,26 @@ class Session implements RedactionSession {
   /** The rules in the header, over a text as it is. Kinds are taken in priority order; one batch per pattern. */
   private strictSpans(text: string): readonly Span[] {
     const at = (m: RegExpExecArray) => ({ start: m.index, end: m.index + m[0].length, spelling: m[0] });
-    let spans = mergeBatch([], [...text.matchAll(EMAIL_RE)].map((m) => ({ ...at(m), kind: "email" as const, key: m[0].toLowerCase() })));
-    spans = mergeBatch(spans, [...text.matchAll(IBAN_RE)].map((m) => {
-      const iban = validIbanPrefix(m[0]);
-      return iban
-        ? { start: m.index, end: m.index + iban.length, kind: "iban" as const, key: iban.replace(/ /g, ""), spelling: iban }
-        : { ...at(m), kind: null, key: "" };
-    }));
+    const ibanAt = (start: number, run: string): Span[] => {
+      const iban = validIbanPrefix(run);
+      return iban ? [{ start, end: start + iban.length, kind: "iban", key: iban.replace(/ /g, ""), spelling: iban }] : [];
+    };
+    const phonesIn = (s: string, from: number): Span[] => [...s.matchAll(PHONE_RE)].filter((m) => phoneAccepted(m[0]))
+      .map((m) => ({ start: from + m.index, end: from + m.index + m[0].length, kind: "phone", key: phoneKey(m[0]), spelling: m[0] }));
+
+    const emails = mergeBatch([], [...text.matchAll(EMAIL_RE)].map((m) => ({ ...at(m), kind: "email" as const, key: m[0].toLowerCase() })));
+    let known: readonly Span[] = [];
     for (const { re, key } of this.knownPhones) {
-      spans = mergeBatch(spans, [...text.matchAll(re)].map((m) => ({ ...at(m), kind: "phone" as const, key })));
+      known = mergeBatch(known, [...text.matchAll(re)].map((m) => ({ ...at(m), kind: "phone" as const, key })));
     }
-    spans = mergeBatch(spans, [...text.matchAll(PHONE_RE)].filter((m) => phoneAccepted(m[0]))
-      .map((m) => ({ ...at(m), kind: "phone" as const, key: phoneKey(m[0]) })));
-    spans = mergeBatch(spans, this.nameSpans(text, this.names.re));
-    const ibans = [...text.matchAll(EVERY_IBAN_RE)].flatMap((m) => {
-      const iban = validIbanPrefix(m[1]!);
-      return iban ? [{ start: m.index, end: m.index + iban.length, kind: "iban" as const, key: iban.replace(/ /g, ""), spelling: iban }] : [];
-    });
-    return ibans.length === 0 ? spans : addUncovered(addUncovered([], spans, text), ibans, text);
+    // The phone pattern runs on through an IBAN or a known phone beside it. What is left of its match is read again on
+    // its own: another phone is one, an amount or a date is not.
+    const certain = addUncovered(addUncovered(emails, [...text.matchAll(IBAN_RE)].flatMap((m) => ibanAt(m.index, m[0])), text), known, text);
+    const phones = uncovered(certain, phonesIn(text, 0), text).flatMap((p) => phonesIn(p.spelling, p.start));
+
+    let spans = addUncovered(emails, [...text.matchAll(EVERY_IBAN_RE)].flatMap((m) => ibanAt(m.index, m[1]!)), text);
+    for (const batch of [known, phones, this.nameSpans(text, this.names.re)]) spans = addUncovered(spans, batch, text);
+    return spans;
   }
 
   /** `altOf`: `text` is the loose text, and a match is looked up without what stands between its letters. */
@@ -687,18 +692,16 @@ class Session implements RedactionSession {
     const occurrences: Occurrence[] = [];
     for (const s of spans) {
       out += text.slice(at, s.start);
-      if (s.kind === null) out += s.spelling;
-      else {
-        const placeholder = this.placeholder(s, s.kind);
-        occurrences.push({ at: out.length, end: out.length + placeholder.length, token: placeholder.slice(1, -1).toLowerCase(), spelling: s.spelling });
-        out += placeholder;
-      }
+      const placeholder = this.placeholder(s);
+      occurrences.push({ at: out.length, end: out.length + placeholder.length, token: placeholder.slice(1, -1).toLowerCase(), spelling: s.spelling });
+      out += placeholder;
       at = s.end;
     }
     return { out: out + text.slice(at), occurrences };
   }
 
-  private placeholder(s: Span, kind: Kind): string {
+  private placeholder(s: Span): string {
+    const { kind } = s;
     let n = this.numberOf[kind].get(s.key);
     if (n === undefined) {
       n = this.numberOf[kind].size + 1;

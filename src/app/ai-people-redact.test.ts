@@ -536,9 +536,10 @@ describe("pattern kinds (redacted even when not in the dictionary)", () => {
     }
   });
 
-  it("an IBAN-shaped string with a bad checksum is left alone, phone pattern included", () => {
+  it("an IBAN-shaped string with a bad checksum is no IBAN, and hides no phone inside it", () => {
     const s = fresh(dict([]));
-    expect(s.redact("DE00 3704 0044 0532 0130 00")).toBe("DE00 3704 0044 0532 0130 00");
+    expect(s.redact("AB12 3456 7890 1234 5678")).toBe("AB12 3456 7890 1234 5678");
+    expect(s.redact("DE00 3704 0044 0532 0130 00")).toBe("DE00 3704 [phone 1]");
   });
 });
 
@@ -613,7 +614,7 @@ describe("no-break and other typographic spaces separate like a plain one", () =
   });
 });
 
-describe("a date in front hides no phone, and a short code in front no IBAN", () => {
+describe("a date, a code or another item beside it hides no phone or IBAN", () => {
   it.each([
     ["01.02.2026 0171 2345678", "01.02.2026 [phone 1]"],
     ["01.02.2026 (0171) 2345678", "01.02.2026 [phone 1]"],
@@ -624,6 +625,31 @@ describe("a date in front hides no phone, and a short code in front no IBAN", ()
     ["01.02.2026 0171\u20112345678", "01.02.2026 [phone 1]"],
   ])("a phone after a date: %j", (text, out) => {
     expect(fresh(dict([])).redact(text)).toBe(out);
+  });
+
+  it.each([
+    ["KW52 0171 2345678", "KW52 [phone 1]"],
+    ["PO12 0171 23456789 ok", "PO12 [phone 1] ok"],
+    ["KW52 AB12 0171 2345 6789", "KW52 AB12 [phone 1]"],
+    ["KW52 0171 23\u00ad45678", "KW52 [phone 1]"],
+    ["KW52\u00a00171\u00a02345678", "KW52\u00a0[phone 1]"],
+  ])("a phone after a code: %j", (text, out) => {
+    expect(fresh(dict([])).redact(text)).toBe(out);
+  });
+
+  it("an unknown phone beside a known one or after an IBAN", () => {
+    const s = fresh(dict([], [], ["0160 7654321"]));
+    expect(s.redact("0301 2345678 0160 7654321")).toBe("[phone 1] [phone 2]");
+    expect(s.redact("0160 7654321 0301 2345678")).toBe("[phone 2] [phone 1]");
+    expect(s.redact("DE89 3704 0044 0532 0130 00 0301 2345678")).toBe("[IBAN 1] [phone 1]");
+    expect(s.restore("call [phone 1]")).toBe("call 0301 2345678");
+  });
+
+  it("an amount or a date after an IBAN or a known phone stays", () => {
+    const s = fresh(dict([], [], ["0160 7654321"]));
+    expect(s.redact("DE89 3704 0044 0532 0130 00 100 EUR")).toBe("[IBAN 1] 100 EUR");
+    expect(s.redact("DE89 3704 0044 0532 0130 00 01.02.2026")).toBe("[IBAN 1] 01.02.2026");
+    expect(s.redact("0160 7654321 2 pieces, 0160 7654321 01.02.2026")).toBe("[phone 1] 2 pieces, [phone 1] 01.02.2026");
   });
 
   it("a French number in pairs is a phone, although it starts like a date", () => {
