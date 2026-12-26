@@ -894,7 +894,7 @@ To enable Outlook contacts/calendar import and SharePoint storage:
 
 1. Register an app in [Microsoft Entra admin center](https://entra.microsoft.com/).
 2. Create a Single-Page Application (SPA) with:
-   - Redirect URI: `http://localhost:3000` (dev) or your production URL
+   - Redirect URI: `http://localhost:3000/msal-redirect` (dev) or `https://<your-host>/msal-redirect` (production), one per origin you serve from. The path is required: a bare origin fails with `AADSTS50011` (see [integrations.md](integrations.md#setup))
    - API permissions (delegated): `User.Read`, `Contacts.Read`, `Calendars.Read`, `Calendars.ReadWrite` (calendar write-back), `Files.ReadWrite.All` (SharePoint storage and document links), `Sites.Read.All` (SharePoint picker). The authoritative list is [integrations.md](integrations.md).
 3. Copy **Client ID** and **Tenant ID** into Settings → Integrations, or set the build-time env vars in [security.md](security.md#environment-variables).
 4. The app authenticates via MSAL in the browser using PKCE (no backend token exchange).
