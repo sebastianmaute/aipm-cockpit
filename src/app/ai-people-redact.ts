@@ -42,6 +42,15 @@
 //   inside "("), at least MIN_PHONE_DIGITS digits, and only space - . / ( ) as
 //   separators; date-shaped matches are rejected. A KNOWN phone is matched by
 //   its digit sequence with any of those separators.
+// - Characters nobody sees (a soft hyphen, a zero-width space, a direction mark) and the typographic hyphens U+2010
+//   and U+2011 can sit inside an item or be all that separates two. A text with one is read several ways and
+//   everything ANY reading finds is redacted (`readingsOf`), the plain reading included, so such a text is never
+//   redacted less than the rules above alone would. Limits: when only a hidden character stands between an email and
+//   another word, that word may be redacted too, as an item of its own; an ending split as "o" + "rg" may leave
+//   "rg"; a name whose words are joined only by soft hyphens (or others of `IN_WORD`), each later word starting in
+//   lower case, does not read as the full name; a zero-width space where another known person's name has its space
+//   ("Hans" + it + "peter Maier") reads as that person; in all capitals a soft hyphen (or another of `IN_WORD`)
+//   where another known person's name has no space reads as that person.
 // - Priority on overlap: email, IBAN, known phone, unknown phone, name.
 // - Restore keeps the user's spelling where the reply echoes it (follow-up m5, owner ruling 2026-10-31). Every
 //   spelling of a person still shares one placeholder, so the model's view is unchanged. A reply string equal to a
@@ -131,10 +140,139 @@ const fold = (s: string) => foldWithMap(s).folded;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const normSpace = (s: string) => s.trim().replace(/\s+/g, " ");
 
+// --- characters nobody sees ---------------------------------------------------
+
+/** Characters that render as nothing: soft hyphen, zero-width characters, direction marks, variation selectors, tags. */
+const HIDDEN = /\p{Default_Ignorable_Code_Point}/gu;
+const HIDDEN_RUN = /\p{Default_Ignorable_Code_Point}+/gu;
+const TYPOGRAPHIC_HYPHEN = /[\u2010\u2011]/g;
+const HIDDEN_OR_TYPOGRAPHIC = /[\p{Default_Ignorable_Code_Point}\u2010\u2011]/u;
+/** The hidden characters that belong INSIDE a word; any other (a zero-width space, a direction mark) more often
+ *  stands between two. */
+const IN_WORD = /^[\u00ad\u034f\u200c\u200d\u2060\ufe00-\ufe0f\u{e0000}-\u{e0fff}]$/u;
+
+const unhide = (s: string): string => s.replace(HIDDEN, "");
+/** The text as a reader sees it: no hidden characters, plain hyphens. */
+const visible = (s: string): string => unhide(s).replace(TYPOGRAPHIC_HYPHEN, "-");
+/** Hidden characters removed where they belong inside a word, a space where they do not. */
+const spaced = (s: string): string => s.replace(HIDDEN, (c) => (IN_WORD.test(c) ? "" : " "));
+
+/** A rewritten text; `at(i)` is the index in the original of `text[i]`. */
+type View = { readonly text: string; readonly at: (i: number) => number };
+
+/** One between a letter and its combining mark is always dropped, or the mark would lose its letter. */
+function viewOf(original: string, hiddenAs: (c: string) => string): View {
+  const parts: string[] = [];
+  const map: number[] = [];
+  let from = 0;
+  const keepTo = (to: number) => {
+    parts.push(original.slice(from, to));
+    for (let i = from; i < to; i++) map.push(i);
+  };
+  for (const run of original.matchAll(HIDDEN_RUN)) {
+    keepTo(run.index);
+    from = run.index + run[0].length;
+    if (/^\p{M}/u.test(original.slice(from, from + 2))) continue;
+    let at = run.index;
+    for (const c of run[0]) {
+      const as = hiddenAs(c);
+      parts.push(as);
+      for (let k = 0; k < as.length; k++) map.push(at);
+      at += c.length;
+    }
+  }
+  keepTo(original.length);
+  return { text: parts.join(""), at: (i) => map[i]! };
+}
+
+/** The LOOSE text: a hidden character that belongs inside a word is H, any other is Z, and both typographic hyphens
+ *  are U+2011, so a loose pattern can allow them anywhere inside an item while a strict look-around still takes them
+ *  for a boundary. */
+const H = "\u00ad";
+const Z = "\u200b";
+const looseView = (original: string): View => {
+  const v = viewOf(original, (c) => (IN_WORD.test(c) ? H : Z));
+  return { ...v, text: v.text.replace(TYPOGRAPHIC_HYPHEN, "\u2011") };
+};
+/** `literal` with hidden characters allowed between any two of its characters. */
+const looseLiteral = (literal: string): string =>
+  [...literal].map((c) => (c === "-" ? "[-\\u2011]" : escapeRe(c))).join(`[${H}${Z}]*`);
+
 // --- the person matcher -----------------------------------------------------
 
+/** The alternatives a loose match can be, by what is left without anything between the letters. */
+type AltLookup = ReadonlyMap<string, readonly string[]>;
 /** `ungated`: folded one-word entries some dictionary spelling of which fails the case gate (R1). */
-type NameMatcher = { readonly re: RegExp | null; readonly owner: ReadonlyMap<string, string>; readonly ungated: ReadonlySet<string> };
+type NameMatcher = {
+  readonly re: RegExp | null; readonly owner: ReadonlyMap<string, string>; readonly ungated: ReadonlySet<string>;
+  /** Full names of two or more words, then every alternative, with hidden characters allowed anywhere. Built on first use. */
+  readonly loose: () => { readonly full: RegExp | null; readonly all: RegExp | null; readonly altOf: AltLookup };
+};
+const NO_NAMES: NameMatcher = {
+  re: null, owner: new Map(), ungated: new Set(), loose: () => ({ full: null, all: null, altOf: new Map() }),
+};
+/** An alternative with nothing between its letters: what a loose match is looked up by. */
+const compact = (folded: string): string => folded.replace(/[\s\u00ad\u200b]+/g, "").replace(/\u2011/g, "-");
+
+/** Whole words, the longest first. An optional German genitive "s" may follow, OUTSIDE the match, so it stays in the
+ *  text (review 4, I1). */
+function wordsRe(alternatives: readonly string[], source: (alternative: string) => string): RegExp | null {
+  if (alternatives.length === 0) return null;
+  const body = [...alternatives].sort((a, b) => b.length - a.length).map(source).join("|");
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?=s?(?![\\p{L}\\p{N}]))`, "gu");
+}
+
+/** How sure a word ends at a place. "unlikely": only `IN_WORD` characters before a lower-case letter, which is more
+ *  often one word ("An" + soft hyphen + "lage"). "unsure": the same in a match without lower case, where a capital
+ *  after them says nothing. */
+type WordBreak = "space" | "likely" | "unsure" | "unlikely";
+
+/** Where the words of a loose match can end, counted in folded letters. */
+function wordBreaks(spelling: string): ReadonlyMap<number, WordBreak> {
+  const breaks = new Map<number, WordBreak>();
+  // "GROß": the sharp s often stays as it is in capitals.
+  const capitals = !/\p{Ll}/u.test(spelling.replace(/ß/g, "")) && /\p{Lu}/u.test(spelling);
+  let letters = 0;
+  let from = 0;
+  for (const run of spelling.matchAll(/[\s\u00ad\u200b]+/g)) {
+    letters += fold(spelling.slice(from, run.index)).length;
+    from = run.index + run[0].length;
+    const next = spelling.slice(from, from + 2);
+    breaks.set(letters, /\s/.test(run[0]) ? "space" : run[0].includes(Z) ? "likely"
+      : /^\p{Ll}/u.test(next) ? "unlikely" : capitals ? "unsure" : "likely");
+  }
+  return breaks;
+}
+
+/** Which alternative a loose match is, if any. Several can have the same letters ("Hanspeter Maier", "Hans Peter
+ *  Maier"), so the word breaks decide: all of its own must be in the match, not all of them unlikely, and no space of
+ *  the match may be left over. Of those the one with the most likely breaks and the fewest others wins. */
+function altFor(match: string, spelling: string, altOf: AltLookup): string | undefined {
+  const breaks = wordBreaks(spelling);
+  const spaces = [...breaks.values()].filter((b) => b === "space").length;
+  let best: { readonly alt: string; readonly score: number } | undefined;
+  for (const alt of altOf.get(compact(match)) ?? []) {
+    let end = 0;
+    const own = alt.split(" ").slice(0, -1).map((word) => breaks.get((end += word.length)));
+    if (own.includes(undefined) || own.filter((b) => b === "space").length < spaces) continue;
+    if (own.length > 0 && own.every((b) => b === "unlikely")) continue;
+    const score = own.reduce((sum, b) => sum + (b === "unlikely" || b === "unsure" ? -1 : 1), 0);
+    if (best === undefined || score > best.score) best = { alt, score };
+  }
+  return best?.alt;
+}
+
+function looseNames(owner: ReadonlyMap<string, string>): ReturnType<NameMatcher["loose"]> {
+  const alts = [...owner.keys()];
+  const source = (alt: string) => alt.split(" ").map(looseLiteral).join(`[\\s${H}${Z}]+`);
+  const altOf = new Map<string, string[]>();
+  for (const a of alts) altOf.set(compact(a), [...(altOf.get(compact(a)) ?? []), a]);
+  return {
+    full: wordsRe(alts.filter((a) => a.includes(" ")), source),
+    all: wordsRe(alts, source),
+    altOf,
+  };
+}
 
 /** The placeholder key of a lone token of a multi-word person (R2). */
 const tokenKey = (person: string, token: string): string => `${person}\u0000${token}`;
@@ -147,10 +285,12 @@ function buildNameMatcher(names: readonly string[], canonical: Map<string, strin
   const multi = new Map<string, string[]>(); // person key -> folded tokens
   const singles: string[] = [];
   const ungated = new Set<string>();
-  for (const raw of names) {
+  for (const { name, key } of names.flatMap((raw) => {
     const name = cleanPersonName(raw);
-    if (name === null) continue;
-    const key = normSpace(fold(name));
+    if (name === null) return [];
+    // A hidden character in the stored spelling may split a word or separate two: match both.
+    return [...new Set([visible(name), visible(spaced(name))])].map((v) => ({ name, key: normSpace(fold(v)) }));
+  })) {
     if (!key) continue;
     if (!canonical.has(key)) canonical.set(key, name);
     if (key.includes(" ")) multi.set(key, key.split(" "));
@@ -161,7 +301,9 @@ function buildNameMatcher(names: readonly string[], canonical: Map<string, strin
   }
   const tokenOwners = new Map<string, Set<string>>();
   for (const [key, tokens] of multi) {
-    const spelled = (canonical.get(key) ?? key).split(" ");
+    const stored = (canonical.get(key) ?? key).split(" ");
+    // A stored name whose words only a hidden character separates has its words here too.
+    const spelled = stored.length === tokens.length ? stored : visible(spaced(canonical.get(key) ?? key)).split(" ");
     tokens.forEach((t, i) => {
       tokenOwners.set(t, (tokenOwners.get(t) ?? new Set()).add(key));
       const k = tokenKey(key, t);
@@ -190,13 +332,10 @@ function buildNameMatcher(names: readonly string[], canonical: Map<string, strin
     if (!canonical.has(shared)) canonical.set(shared, canonical.get(tokenKey(first!, token)) ?? token);
     owner.set(token, shared);
   }
-  if (owner.size === 0) return { re: null, owner, ungated };
-  const alternatives = [...owner.keys()]
-    .sort((a, b) => b.length - a.length)
-    .map((alt) => alt.split(" ").map(escapeRe).join("\\s+"));
-  // An optional German genitive "s" may follow, OUTSIDE the match, so it stays in the text (review 4, I1).
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives.join("|")})(?=s?(?![\\p{L}\\p{N}]))`, "gu");
-  return { re, owner, ungated };
+  if (owner.size === 0) return NO_NAMES;
+  const re = wordsRe([...owner.keys()], (alt) => alt.split(" ").map(escapeRe).join("\\s+"));
+  let loose: ReturnType<NameMatcher["loose"]> | undefined;
+  return { re, owner, ungated, loose: () => (loose ??= looseNames(owner)) };
 }
 
 // --- pattern kinds ------------------------------------------------------------
@@ -206,6 +345,12 @@ const IBAN_RE = /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9
 const PHONE_RE = /(?<![\w+\-./(])\(?(?:\+[1-9]|00[1-9]|0[1-9])[\d \-./()]*\d(?!\d)/g;
 const DATE_START = /^\(?\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?!\d)/;
 const PHONE_SEP = "[\\s\\-./()]*";
+// The same patterns over the LOOSE text (`looseView`). ★ None may START on a hidden character it could also have
+// taken from the left: a long run of them would then be scanned once per character.
+const LOOSE_EMAIL_RE = /(?<![A-Za-z0-9._%+\-\u00ad\u200b\u2011])[A-Za-z0-9._%+\-\u00ad\u200b\u2011]+@[A-Za-z0-9\-\u00ad\u200b\u2011]+(?:\.[A-Za-z0-9\-\u00ad\u200b\u2011]+)*\.[\u00ad\u200b]*[A-Za-z](?:[\u00ad\u200b]*[A-Za-z])+(?![A-Za-z0-9-])/g;
+const LOOSE_IBAN_RE = /(?<![A-Za-z0-9])[A-Z][\u00ad\u200b]*[A-Z][\u00ad\u200b]*\d[\u00ad\u200b]*\d(?:[ \u00ad\u200b]*[A-Z0-9]){11,30}/g;
+const LOOSE_PHONE_RE = /(?<![\w+\-./(])(?:\([\u00ad\u200b]*)?(?:\+[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*0[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*[1-9])[\d \-./()\u00ad\u200b\u2011]*\d(?!\d)/g;
+const LOOSE_PHONE_SEP = "[\\s\\-./()\\u00ad\\u200b\\u2011]*";
 
 const digitsOf = (s: string) => s.replace(/\D/g, "");
 const phoneKey = (s: string) => (s.trim().replace(/^\(/, "").startsWith("+") ? "+" : "") + digitsOf(s);
@@ -230,6 +375,21 @@ function validIbanPrefix(match: string): string | null {
     const cut = cur.lastIndexOf(" ");
     if (cut < 0) return null;
     cur = cur.slice(0, cut);
+  }
+}
+
+/** Every checksum-valid IBAN in the loose text, longest first at each start. */
+function* looseIbans(text: string): Generator<{ start: number; end: number }> {
+  const re = new RegExp(LOOSE_IBAN_RE);
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    // Only after a letter or digit, and only where the next one does not follow directly.
+    const ends = [...m[0].matchAll(/[A-Z0-9]/g)].map((c) => c.index + 1);
+    const compacted = m[0].replace(/[ \u00ad\u200b]/g, "");
+    const count = ends.findLastIndex((e, i) => !/[A-Za-z0-9]/.test(text[m.index + e] ?? "") && ibanValid(compacted.slice(0, i + 1)));
+    const end = count < 0 ? 0 : ends[count]!;
+    if (end > 0) yield { start: m.index, end: m.index + end };
+    // On from the IBAN, or from the next place one could start: another may stand inside a run that failed.
+    re.lastIndex = m.index + (end || 1);
   }
 }
 
@@ -274,10 +434,51 @@ export function mergeBatch(accepted: readonly Span[], batch: readonly Span[]): r
   return out;
 }
 
+const WORDY = /[\p{L}\p{N}]/u;
+/** `accepted` plus the part of every span in `batch` it does not cover yet, so nothing either has found is left out.
+ *  A part of a span is an item of its own: it restores as the text it replaced, never as the whole item. */
+function addUncovered(accepted: readonly Span[], batch: readonly Span[], original: string): readonly Span[] {
+  const added: Span[] = [];
+  let i = 0;
+  for (const c of batch) {
+    if (c.kind === null) continue;
+    while (i < accepted.length && accepted[i]!.end <= c.start) i++;
+    let from = c.start;
+    const add = (to: number) => {
+      if (from === c.start && to === c.end) return void added.push(c);
+      let start = from;
+      let end = to;
+      while (start < end && !WORDY.test(original[start]!) && !isSurrogate(original, start)) start++;
+      while (end > start && !WORDY.test(original[end - 1]!) && !isSurrogate(original, end - 1)) end--;
+      if (start === end) return;
+      const spelling = original.slice(start, end);
+      added.push({ start, end, kind: c.kind, key: `\u0000${visible(spelling)}`, spelling });
+    };
+    for (let k = i; k < accepted.length && accepted[k]!.start < c.end; k++) {
+      if (accepted[k]!.start > from) add(accepted[k]!.start);
+      from = Math.max(from, accepted[k]!.end);
+    }
+    if (from < c.end) add(c.end);
+  }
+  return added.length === 0 ? accepted : [...accepted, ...added].sort((a, b) => a.start - b.start);
+}
+/** The last span of `list` overlapping each asked one. Both sorted and disjoint, so one walk over `list` serves all. */
+function lastOverlap(list: readonly Span[]): (asked: Span) => Span | undefined {
+  let i = 0;
+  return (asked) => {
+    while (i < list.length && list[i]!.start < asked.end) i++;
+    const last = list[i - 1];
+    return last !== undefined && last.end > asked.start ? last : undefined;
+  };
+}
+const isSurrogate = (s: string, i: number): boolean => (s.charCodeAt(i) & 0xf800) === 0xd800;
+
 class Session implements RedactionSession {
   private signature = "";
-  private names: NameMatcher = { re: null, owner: new Map(), ungated: new Set() };
-  private knownPhones: { re: RegExp; key: string }[] = [];
+  private names: NameMatcher = NO_NAMES;
+  private knownPhones: { re: RegExp; loose: RegExp; key: string }[] = [];
+  /** The dictionary's emails over the loose text. */
+  private looseEmails: RegExp | null = null;
   /** dictionary key -> dictionary spelling, per kind (emails/phones/persons). */
   private readonly canonical: Record<Kind, Map<string, string>> = {
     person: new Map(), email: new Map(), phone: new Map(), iban: new Map(),
@@ -309,18 +510,23 @@ class Session implements RedactionSession {
     this.cache.clear();
     this.names = buildNameMatcher(names, this.canonical.person);
     for (const e of emails) {
-      const key = e.trim().toLowerCase();
+      const key = visible(e.trim()).toLowerCase();
       if (!this.canonical.email.has(key)) this.canonical.email.set(key, e.trim());
     }
+    const addresses = [...new Set(emails.map((e) => visible(e.trim()).toLowerCase()))].filter(Boolean).sort((a, b) => b.length - a.length);
+    this.looseEmails = addresses.length === 0 ? null
+      : new RegExp(`(?<![A-Za-z0-9._%+-])(?:${addresses.map(looseLiteral).join("|")})(?!\\.?[A-Za-z0-9-])`, "gi");
     this.knownPhones = [];
-    for (const p of phones) {
+    for (const p of phones.map(visible)) {
       const digits = digitsOf(p);
       if (digits.length < MIN_KNOWN_PHONE_DIGITS) continue;
       const key = phoneKey(p);
       if (!this.canonical.phone.has(key)) this.canonical.phone.set(key, p.trim());
-      const plus = key.startsWith("+") ? "(?:\\+\\s*)?" : "";
-      const body = [...digits].join(PHONE_SEP);
-      this.knownPhones.push({ re: new RegExp(`(?<![\\d+])${plus}${body}(?!\\d)`, "g"), key });
+      const re = (sep: string, afterPlus: string) => {
+        const plus = key.startsWith("+") ? `(?:\\+${afterPlus})?` : "";
+        return new RegExp(`(?<![\\d+])${plus}${[...digits].join(sep)}(?!\\d)`, "g");
+      };
+      this.knownPhones.push({ re: re(PHONE_SEP, "\\s*"), loose: re(LOOSE_PHONE_SEP, `[\\s${H}${Z}]*`), key });
     }
   }
 
@@ -341,8 +547,67 @@ class Session implements RedactionSession {
     return out;
   }
 
-  /** Every span to replace, sorted and disjoint. Kinds are taken in priority order; one batch per pattern. */
+  /** Every span to replace, sorted and disjoint. */
   private spansOf(text: string): readonly Span[] {
+    return HIDDEN_OR_TYPOGRAPHIC.test(text) ? this.readingsOf(text) : this.strictSpans(text);
+  }
+
+  /** A text with hidden characters or typographic hyphens, read four ways. Each reading adds what the ones before it
+   *  left uncovered, the most certain first: it decides which placeholder an item gets, never whether it is redacted. */
+  private readingsOf(original: string): readonly Span[] {
+    const hidden = (c: string | undefined) => c === H || c === Z;
+    const onto = (v: View, spans: readonly Span[]): Span[] => spans.map((s) => {
+      // A match never takes a hidden character at its edge with it.
+      let from = s.start;
+      let to = s.end;
+      while (from < to && hidden(v.text[from])) from++;
+      while (to > from && hidden(v.text[to - 1])) to--;
+      const start = v.at(from);
+      const end = v.at(to - 1) + 1;
+      return { ...s, start, end, spelling: original.slice(start, end) };
+    });
+    const loose = looseView(original);
+    let spans: readonly Span[] = [];
+    const add = (batch: readonly Span[]) => {
+      spans = addUncovered(spans, batch, original);
+    };
+    const looseSpan = (m: { start: number; end: number }, kind: Kind, key?: string): Span => {
+      const spelling = loose.text.slice(m.start, m.end);
+      return { ...m, kind, key: key ?? visible(spelling).toLowerCase(), spelling };
+    };
+    const looseAll = (re: RegExp | null) =>
+      re ? [...loose.text.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length })) : [];
+
+    // 1. The most certain: a full name, email or phone the project knows, and an IBAN with a valid checksum.
+    const { full, all, altOf } = this.names.loose();
+    const known = onto(loose, looseAll(this.looseEmails).map((m) => looseSpan(m, "email")));
+    add(known);
+    add(onto(loose, [...looseIbans(loose.text)].map((m) => ({ ...looseSpan(m, "iban"), key: visible(loose.text.slice(m.start, m.end)).replace(/ /g, "") }))));
+    for (const { loose: re, key } of this.knownPhones) add(onto(loose, looseAll(re).map((m) => looseSpan(m, "phone", key))));
+    add(onto(loose, this.nameSpans(loose.text, full, altOf)));
+    // 2. The likely reading: a soft hyphen is inside a word, a zero-width space stands between two.
+    const likely = viewOf(original, (c) => (IN_WORD.test(c) ? "" : " "));
+    add(onto(likely, this.strictSpans(likely.text)));
+    // 3. The text as it is.
+    add(this.strictSpans(original));
+    // 4. Anything split by a hidden character that no reading above put together. An email found here can only have
+    //    a neighbour glued to it when a known one is inside. What follows an email already found is the next word,
+    //    unless it has a dot: then it is the rest of the domain.
+    const lastKnown = lastOverlap(known);
+    const lastFound = lastOverlap(spans.filter((s) => s.kind === "email"));
+    add(onto(loose, looseAll(LOOSE_EMAIL_RE).map((m) => looseSpan(m, "email"))).flatMap((e) => {
+      if (lastKnown(e) !== undefined) return [];
+      const last = lastFound(e);
+      return last === undefined || original.slice(last.end, e.end).includes(".") ? [e] : [{ ...e, end: last.end }];
+    }));
+    add(onto(loose, looseAll(LOOSE_PHONE_RE).map((m) => looseSpan(m, "phone")).filter((s) => phoneAccepted(visible(s.spelling)))
+      .map((s) => ({ ...s, key: phoneKey(visible(s.spelling)) }))));
+    add(onto(loose, this.nameSpans(loose.text, all, altOf)));
+    return spans;
+  }
+
+  /** The rules in the header, over a text as it is. Kinds are taken in priority order; one batch per pattern. */
+  private strictSpans(text: string): readonly Span[] {
     const at = (m: RegExpExecArray) => ({ start: m.index, end: m.index + m[0].length, spelling: m[0] });
     let spans = mergeBatch([], [...text.matchAll(EMAIL_RE)].map((m) => ({ ...at(m), kind: "email" as const, key: m[0].toLowerCase() })));
     spans = mergeBatch(spans, [...text.matchAll(IBAN_RE)].map((m) => {
@@ -356,17 +621,15 @@ class Session implements RedactionSession {
     }
     spans = mergeBatch(spans, [...text.matchAll(PHONE_RE)].filter((m) => phoneAccepted(m[0]))
       .map((m) => ({ ...at(m), kind: "phone" as const, key: phoneKey(m[0]) })));
-    return mergeBatch(spans, this.nameSpans(text));
+    return mergeBatch(spans, this.nameSpans(text, this.names.re));
   }
 
-  private nameSpans(text: string): Span[] {
-    if (!this.names.re) return [];
+  /** `altOf`: `text` is the loose text, and a match is looked up without what stands between its letters. */
+  private nameSpans(text: string, re: RegExp | null, altOf?: AltLookup): Span[] {
+    if (!re) return [];
     const spans: Span[] = [];
     const { folded, map } = foldWithMap(text);
-    for (const m of folded.matchAll(this.names.re)) {
-      const alt = normSpace(m[0]);
-      const person = this.names.owner.get(alt);
-      if (person === undefined) continue;
+    for (const m of folded.matchAll(re)) {
       const start = map[m.index];
       // The match must end on a cluster boundary: the genitive look-ahead lets an
       // "s" follow, which could be the second half of one folded ß ("hanss").
@@ -374,6 +637,9 @@ class Session implements RedactionSession {
       if (map[after] === map[after - 1]) continue;
       const end = map[after];
       const spelling = text.slice(start, end);
+      const alt = altOf ? altFor(m[0], spelling, altOf) : normSpace(m[0]);
+      const person = alt === undefined ? undefined : this.names.owner.get(alt);
+      if (alt === undefined || person === undefined) continue;
       if (!alt.includes(" ") && !this.names.ungated.has(alt) && !looksLikeAName(spelling)) continue;
       spans.push({ start, end, kind: "person", key: person, spelling });
     }
@@ -403,7 +669,7 @@ class Session implements RedactionSession {
     if (n === undefined) {
       n = this.numberOf[kind].size + 1;
       this.numberOf[kind].set(s.key, n);
-      this.restoreTo[kind].set(n, this.canonical[kind].get(s.key) ?? s.spelling);
+      this.restoreTo[kind].set(n, this.canonical[kind].get(s.key) ?? visible(s.spelling));
     }
     this.tally[kind] += 1;
     return `[${LABEL[kind]} ${n}]`;

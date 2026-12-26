@@ -2,6 +2,7 @@
 // Browser wire layer over the /api/timelog proxy. i18n-free.
 import type { TimelogUser, TimelogTimeItem, TimelogFinancialDay } from "./timelog-types";
 import type { TimelogProjectRef } from "./timelog-match";
+import { OWN_CALL_HEADERS } from "./own-call-header";
 
 export type TimelogCreds = { host: string; tenant: string; token: string };
 
@@ -58,7 +59,7 @@ async function callRaw(creds: TimelogCreds, path: string, query: Record<string, 
   for (let attempt = 0; ; attempt++) {
     const res = await fetch("/api/timelog", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...OWN_CALL_HEADERS },
       body: JSON.stringify({ ...creds, path, query }),
       signal,
     });
