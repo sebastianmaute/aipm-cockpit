@@ -7,6 +7,7 @@ import { rateLimit } from "./_rate-limit";
 import { isPrivateHost, isAllowedHostSuffix } from "../_shared/proxy-ssrf";
 import { describeUpstreamError } from "../_shared/upstream-error";
 import { refuseIfDisabled } from "../_shared/integration-switch";
+import { readJsonBody, refuseCrossSite } from "../_shared/request-guards";
 
 export type Creds = {
   siteUrl: string;
@@ -27,7 +28,7 @@ export function parseCreds(body: unknown): Creds | null {
 export type JiraRequest = { creds: Creds; body: Record<string, unknown> };
 
 /**
- * Shared entry point for every /api/jira/* route: applies rate limiting, parses
+ * Shared entry point for every /api/jira/* route: refuses other websites' calls, applies rate limiting, parses
  * the JSON body, and extracts credentials. Returns a ready-to-return error
  * Response on any failure, or the parsed creds + body on success. This keeps the
  * rate-limit + body-parse + credential-validation logic in one place rather than
@@ -38,17 +39,14 @@ export async function parseJiraRequest(
   request: Request,
   integration: "jira" | "confluence" = "jira",
 ): Promise<{ error: Response } | JiraRequest> {
-  const refused = refuseIfDisabled(integration);
+  const refused = refuseIfDisabled(integration) ?? refuseCrossSite(request);
   if (refused) return { error: refused };
   const limited = rateLimit(request);
   if (limited) return { error: limited };
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return { error: Response.json({ error: "invalid-json" }, { status: 400 }) };
-  }
+  const read = await readJsonBody(request);
+  if ("error" in read) return read;
+  const { body } = read;
   const creds = parseCreds(body);
   if (!creds) {
     return { error: Response.json({ error: "missing-credentials" }, { status: 400 }) };

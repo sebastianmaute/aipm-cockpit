@@ -363,6 +363,14 @@ describe("proxy matcher — API routes stay outside the proxy", () => {
     expect(unstable_doesMiddlewareMatch({ config, url: `http://localhost:3000${path}` })).toBe(false);
   });
 
+  it("matches a page the browser loads in advance, but not a router prefetch", () => {
+    const matches = (headers: Record<string, string>) =>
+      unstable_doesMiddlewareMatch({ config, url: "http://localhost:3000/", headers });
+    expect(matches({ purpose: "prefetch" })).toBe(true);
+    expect(matches({ "sec-purpose": "prefetch" })).toBe(true);
+    expect(matches({ "next-router-prefetch": "1" })).toBe(false);
+  });
+
   it("still matches a page (the matcher is not vacuous)", () => {
     expect(unstable_doesMiddlewareMatch({ config, url: "http://localhost:3000/" })).toBe(true);
   });

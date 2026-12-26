@@ -8,6 +8,7 @@
 // never actually logs (see the §607 register entry's departure (3)).
 import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
 import { MAX_REQUESTS } from "../jira/_rate-limit";
+import { OWN_CALL_HEADERS } from "../../own-call-header";
 import { GET } from "./route";
 
 // These tests send distinct x-forwarded-for values as distinct callers, which the
@@ -38,7 +39,7 @@ function mockFetch(impl: () => Promise<Partial<Response>>) {
 // hook, so each test uses a UNIQUE ip to avoid bleeding state between tests.
 function ecbRequest(ip: string): Request {
   return new Request("https://app.example.com/api/ecb", {
-    headers: { "x-forwarded-for": ip },
+    headers: { "x-forwarded-for": ip, ...OWN_CALL_HEADERS },
   });
 }
 

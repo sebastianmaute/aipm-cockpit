@@ -25,6 +25,8 @@
 import { request as httpsRequest } from "node:https";
 import type { RequestOptions } from "node:http";
 import { refuseIfDisabled } from "../_shared/integration-switch";
+import { readCappedBody } from "../_shared/request-guards";
+import { OWN_CALL_HEADER } from "../../own-call-header";
 import { rateLimit } from "../jira/_rate-limit";
 import { AI_RELAY_MAX_REQUESTS_ENV, readRequestLimit } from "../_shared/request-limit-config";
 import { readAiGatewayConfig, type AiGatewayConfig } from "../../ai-gateway-config";
@@ -110,48 +112,25 @@ export const httpsSend: RelaySend = (url, options, onResponse) => httpsRequest(u
 type Env = Record<string, string | undefined>;
 
 /**
- * A browser call from this app's own pages. `Sec-Fetch-Site` decides when the browser
- * sent it (every current browser does); otherwise a present `Origin` must equal this
- * request's own origin, taken from `request.url`. Next builds that URL from the
- * incoming `Host` header and protocol. That is acceptable here because a browser
- * cannot forge `Host` for a cross-site request, and this comparison is only the
- * fallback for a browser that sent no `Sec-Fetch-Site`. Behind a TLS-terminating
- * ingress the protocol may read `http:` while `Origin` reads `https:`; such an old
- * browser is then refused (fails closed). `X-Forwarded-Host` and its peers are never
- * consulted: whoever sends the request sets them, so they cannot grant access.
- * §805: a call with neither header is refused. The app's own pages always send one, so
- * this costs no browser user anything; it stops a plain script from using the
- * deployment's gateway token. It is NOT access control: a script can send either
+ * A browser call from this app's own pages. They carry `OWN_CALL_HEADER`, which a page on
+ * another site cannot send, and which works on plain http, where a browser sends no
+ * `Sec-Fetch-Site` and no `Origin` with a GET. Without it (a tab opened before the relay
+ * read it) `Sec-Fetch-Site` decides when present; otherwise a present `Origin` must equal
+ * the origin of `request.url`. A running Next server puts its configured host name there
+ * (`localhost` by default), never the `Host` header, so that last step accepts only a page
+ * opened at that name. `X-Forwarded-Host` and its peers are never consulted.
+ * §805: a call with none of these is refused. That stops a plain script from using the
+ * deployment's gateway token by accident. It is NOT access control: a script can send any
  * header. A deployment that relays through a gateway must put the server behind its
  * own access control (docs/RUNBOOK.md).
  */
 function isSameOrigin(request: Request): boolean {
+  if (request.headers.has(OWN_CALL_HEADER)) return true;
   const site = request.headers.get("sec-fetch-site");
   if (site !== null) return site === "same-origin";
   const origin = request.headers.get("origin");
   if (origin === null) return false;
   return origin === new URL(request.url).origin;
-}
-
-/** The request body, or null when it is over the cap (declared or counted). */
-async function readCappedBody(request: Request): Promise<Uint8Array | null> {
-  const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > RELAY_MAX_BODY_BYTES) return null;
-  if (!request.body) return new Uint8Array(0);
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > RELAY_MAX_BODY_BYTES) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks);
 }
 
 /** The upstream `retry-after` (a single string value only), which the browser's retry honours
@@ -360,7 +339,7 @@ export async function relay(
   let body: Uint8Array | null = null;
   if (op === "messages") {
     try {
-      body = await readCappedBody(request);
+      body = await readCappedBody(request, RELAY_MAX_BODY_BYTES);
     } catch {
       return fail(400, "bad-request");
     }
