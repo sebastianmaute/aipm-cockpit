@@ -165,7 +165,7 @@ re-resolved by hand.
   `gate-local.mjs` step: it needs a second, standalone Next build with source maps on top of the plain
   build the local gate already runs, so `gate:local` does not reproduce it. ★★ A required check: the
   `main` ruleset must list `sbom` as well, or a red run blocks nothing.
-- **`e2e`** (45 min, `needs: build`). Runs in the container `mcr.microsoft.com/playwright:v1.64.1-jammy`
+- **`e2e`** (45 min, `needs: build`). Runs in the container `mcr.microsoft.com/playwright:v1.66.1-jammy`
   — keep the tag equal to `@playwright/test` in `package-lock.json`; the workflow test checks it.
   `npx playwright install chromium`, then `npm run e2e`, including the axe gate. It does NOT consume
   `build`'s artifact: `playwright.config.ts` starts its own `npm run dev` server, so it meets the
