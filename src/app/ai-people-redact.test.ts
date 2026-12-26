@@ -536,9 +536,185 @@ describe("pattern kinds (redacted even when not in the dictionary)", () => {
     }
   });
 
-  it("an IBAN-shaped string with a bad checksum is left alone, phone pattern included", () => {
+  it("an IBAN-shaped string with a bad checksum is no IBAN, and hides no phone inside it", () => {
     const s = fresh(dict([]));
-    expect(s.redact("DE00 3704 0044 0532 0130 00")).toBe("DE00 3704 0044 0532 0130 00");
+    expect(s.redact("AB12 3456 7890 1234 5678")).toBe("AB12 3456 7890 1234 5678");
+    expect(s.redact("DE00 3704 0044 0532 0130 00")).toBe("DE00 3704 [phone 1]");
+  });
+});
+
+describe("no-break and other typographic spaces separate like a plain one", () => {
+  const DICT = dict(["Anna Brandvik"], [], ["+49 171 1234567"]);
+  const SPACES: [string, string][] = [
+    ["no-break space", "\u00a0"], ["narrow no-break space", "\u202f"], ["thin space", "\u2009"], ["figure space", "\u2007"],
+  ];
+
+  it.each(SPACES)("an IBAN and an unknown phone written with a %s", (_label, c) => {
+    const s = fresh(DICT);
+    const iban = "DE89 3704 0044 0532 0130 00".replaceAll(" ", c);
+    const phone = "+44 20 7946 0958".replaceAll(" ", c);
+    const text = `pay ${iban} or call ${phone} today`;
+    expect(s.redact(text)).toBe("pay [IBAN 1] or call [phone 1] today");
+    expect(s.restore(s.redact(text))).toBe(text);
+    // The plain spelling is the same item.
+    expect(s.redact("DE89 3704 0044 0532 0130 00, +44 20 7946 0958")).toBe("[IBAN 1], [phone 1]");
+  });
+
+  it.each(SPACES)("the same with a hidden character inside as well: %s", (_label, c) => {
+    const s = fresh(DICT);
+    const iban = "DE89 37\u00ad04 0044 0532 0130 00".replaceAll(" ", c);
+    const phone = "+44 20 79\u200b46 0958".replaceAll(" ", c);
+    expect(s.redact(`pay ${iban} or call ${phone} today`)).toBe("pay [IBAN 1] or call [phone 1] today");
+  });
+
+  it("never hides a phone the text as written shows: after a date, or after an IBAN-shaped code", () => {
+    const s = fresh(DICT);
+    expect(s.redact("01.02.2026\u00a00301 2345678")).toBe("01.02.2026\u00a0[phone 1]");
+    expect(s.redact("AB12 3456\u00a00301 2345 6789")).toBe("AB12 3456\u00a0[phone 2]");
+  });
+
+  it.each([
+    "0301\u20112345678", "0301 23\u00ad45678", "0301 23\u200b45678", "0\u200b301 2345678",
+  ])("nor when a hidden character or a typographic hyphen is inside that phone: %j", (phone) => {
+    expect(fresh(DICT).redact(`01.02.2026\u00a0${phone}`)).toBe("01.02.2026\u00a0[phone 1]");
+  });
+
+  // A French number with dots: only the reading that takes the zero-width space for a space tells it from a date.
+  it("nor a phone whose own start looks like a date", () => {
+    expect(fresh(DICT).redact("01.02.2026\u00a001.23.4\u200b5.67.89")).toBe("01.02.2026\u00a0[phone 1]");
+  });
+
+  // Read with plain spaces, the code and the start of the IBAN pass the checksum together by chance.
+  it("never leaves the end of an IBAN that follows a short code", () => {
+    const s = fresh(DICT);
+    for (const t of ["PO1\u00ad2\u00a0GB82 \u200eWEST 1234 5698 7654 32", "PO12\u00a0GB82 WE\u00adST 1234 5698 7654 32"]) {
+      expect(s.redact(t).replace(/\[IBAN \d+\]/g, "")).not.toMatch(/7654|32/);
+    }
+  });
+
+  it("an IBAN with a zero-width space inside a group is one IBAN", () => {
+    expect(fresh(DICT).redact("DE89\u00a037\u200b04\u00a00044\u00a00532\u00a00130\u00a000")).toBe("[IBAN 1]");
+  });
+
+  it("an IBAN with both kinds of space is one item", () => {
+    expect(fresh(DICT).redact("DE89 3704 0044\u00a00532 0130 00")).toBe("[IBAN 1]");
+  });
+
+  // Not wanted for its own sake: it shows that the text as written is read too, which keeps anything from being lost.
+  it("what only the text as written shows is redacted too", () => {
+    expect(fresh(DICT).redact("DE89 3704 0044\u00a00532 0130 00 100 EUR")).toBe("[IBAN 1] [phone 1] EUR");
+  });
+
+  it("a placeholder on its own restores with the spaces it was written with", () => {
+    const s = fresh(DICT);
+    s.redact("pay DE89\u00a03704\u00a00044\u00a00532\u00a00130\u00a000 today");
+    expect(s.restore("[IBAN 1]")).toBe("DE89\u00a03704\u00a00044\u00a00532\u00a00130\u00a000");
+  });
+
+  it("leaves other text with such spaces as it is, and names and known phones as before", () => {
+    const s = fresh(DICT);
+    for (const t of ["10\u00a0000\u00a0EUR", "am 01.02.2026\u00a0um 09:30", "z.\u00a0B. 5\u202f%", "AB12\u00a03456\u00a07890\u00a01234\u00a05678"]) expect(s.redact(t)).toBe(t);
+    expect(s.redact("Anna\u00a0Brandvik, +49\u00a0171\u00a01234567")).toBe("[Person 1], [phone 1]");
+  });
+});
+
+describe("a date, a code or another item beside it hides no phone or IBAN", () => {
+  it.each([
+    ["01.02.2026 0171 2345678", "01.02.2026 [phone 1]"],
+    ["01.02.2026 (0171) 2345678", "01.02.2026 [phone 1]"],
+    ["1/2/26 0171 2345678", "1/2/26 [phone 1]"],
+    ["01.02.2026 - 05.03.2026 0171 2345678", "01.02.2026 - 05.03.2026 [phone 1]"],
+    ["01.02.2026 0171 23\u00ad45678", "01.02.2026 [phone 1]"],
+    ["01.0\u00ad2.2026 0171 2345678", "01.0\u00ad2.2026 [phone 1]"],
+    ["01.02.2026 0171\u20112345678", "01.02.2026 [phone 1]"],
+  ])("a phone after a date: %j", (text, out) => {
+    expect(fresh(dict([])).redact(text)).toBe(out);
+  });
+
+  it.each([
+    ["KW52 0171 2345678", "KW52 [phone 1]"],
+    ["PO12 0171 23456789 ok", "PO12 [phone 1] ok"],
+    ["KW52 AB12 0171 2345 6789", "KW52 AB12 [phone 1]"],
+    ["KW52 0171 23\u00ad45678", "KW52 [phone 1]"],
+    ["KW52\u00a00171\u00a02345678", "KW52\u00a0[phone 1]"],
+  ])("a phone after a code: %j", (text, out) => {
+    expect(fresh(dict([])).redact(text)).toBe(out);
+  });
+
+  it("an unknown phone beside a known one or after an IBAN", () => {
+    const s = fresh(dict([], [], ["0160 7654321"]));
+    expect(s.redact("0301 2345678 0160 7654321")).toBe("[phone 1] [phone 2]");
+    expect(s.redact("0160 7654321 0301 2345678")).toBe("[phone 2] [phone 1]");
+    expect(s.redact("DE89 3704 0044 0532 0130 00 0301 2345678")).toBe("[IBAN 1] [phone 1]");
+    expect(s.restore("call [phone 1]")).toBe("call 0301 2345678");
+  });
+
+  it("an unknown phone with a + before a known one keeps its +", () => {
+    const s = fresh(dict([], [], ["0160 7654321"]));
+    expect(s.redact("+44 20 7946 0958 0160 7654321")).toBe("[phone 1] [phone 2]");
+    expect(s.redact("Tel +44 20 7946 0958 / 0160 7654321")).toBe("Tel [phone 1] / [phone 2]");
+    expect(s.redact("(+43) 1 5123456 0160 7654321")).toBe("[phone 3] [phone 2]");
+    expect(s.restore("call [phone 1]")).toBe("call +44 20 7946 0958");
+  });
+
+  it("after a code and an IBAN: an amount or a date stays, and a phone is the same item as elsewhere", () => {
+    const s = fresh(dict([]));
+    expect(s.redact("KW52 DE89 3704 0044 0532 0130 00 100 EUR")).toBe("KW52 [IBAN 1] 100 EUR");
+    expect(s.redact("KW52 DE89 3704 0044 0532 0130 00 01.02.2026")).toBe("KW52 [IBAN 1] 01.02.2026");
+    expect(s.redact("KW52 DE89 3704 0044 0532 0130 00 0301 2345678, 0301 2345678")).toBe("KW52 [IBAN 1] [phone 1], [phone 1]");
+  });
+
+  it("a name running into an email is found beside it", () => {
+    expect(fresh(dict(["Anna Brandvik"])).redact("Anna Brandvik@x.org")).toBe("[Person 1] [email 1]");
+  });
+
+  it("an amount or a date after an IBAN or a known phone stays", () => {
+    const s = fresh(dict([], [], ["0160 7654321"]));
+    expect(s.redact("DE89 3704 0044 0532 0130 00 100 EUR")).toBe("[IBAN 1] 100 EUR");
+    expect(s.redact("DE89 3704 0044 0532 0130 00 01.02.2026")).toBe("[IBAN 1] 01.02.2026");
+    expect(s.redact("0160 7654321 2 pieces, 0160 7654321 01.02.2026")).toBe("[phone 1] 2 pieces, [phone 1] 01.02.2026");
+  });
+
+  it("a French number in pairs is a phone, although it starts like a date", () => {
+    const s = fresh(dict([]));
+    expect(s.redact("Tel. 01.23.45.67.89, 06-12-24-36-48")).toBe("Tel. [phone 1], [phone 2]");
+    expect(s.redact("01.23.45\u00ad.67.89")).toBe("[phone 1]");
+    expect(s.redact("01\u201123\u201145\u201167\u201189")).toBe("[phone 1]");
+    expect(s.redact("06-12-24\u201136\u201148")).toBe("[phone 2]");
+  });
+
+  it("dates, ranges of dates and dates with a time or an amount stay", () => {
+    const s = fresh(dict([]));
+    for (const t of [
+      "01.02.2026", "(01.02.2026)", "01.02.2026-28.02.2026", "01.02.26-05.03.26", "01.02.2026 - 05.03.2026", "01.02.2026 09:30",
+      "01.02.2026 05.03.2026 07.04.2026", "01.02.2026 5 000 000,00", "01/02/2026 08/03/2026", "01.02.26 - 05.03.26 - 07.04.26",
+    ]) expect(s.redact(t)).toBe(t);
+  });
+
+  it.each([
+    ["KW52 DE89 3704 0044 0532 0130 00 bitte", "KW52 [IBAN 1] bitte"],
+    ["AB12 DE89370400440532013000", "AB12 [IBAN 1]"],
+    ["KW52 AB12 DE89 3704 0044 0532 0130 00", "KW52 AB12 [IBAN 1]"],
+    ["KW52 DE89 37\u00ad04 0044 0532 0130 00", "KW52 [IBAN 1]"],
+  ])("an IBAN after a code: %j", (text, out) => {
+    expect(fresh(dict([])).redact(text)).toBe(out);
+  });
+
+  // "PO12" and the first four groups pass the checksum together by chance.
+  it("an IBAN after a code that passes the checksum with part of it: nothing of it stays", () => {
+    const s = fresh(dict([]));
+    for (const t of ["PO12 GB82 WEST 1234 5698 7654 32", "PO1\u00ad2 GB82 WEST 1234 5698 7654 32", "PO1\u200b2 GB82 WEST 1\u200b234 5698 7654 32"]) {
+      const out = s.redact(t);
+      expect(out).toBe("[IBAN 1] [IBAN 2]");
+      expect(s.restore(`the account is ${out}`).replace(/[\u00ad\u200b]/g, "")).toBe("the account is PO12 GB82 WEST 1234 5698 7654 32");
+    }
+  });
+
+  it("long runs of dates, codes and hidden characters stay fast", () => {
+    const s = fresh(dict([]));
+    const start = performance.now();
+    for (const t of ["01.02.2026 ".repeat(20_000), "AB12 ".repeat(40_000), "AB\u00ad12 ".repeat(20_000), `0${"\u00ad".repeat(100_000)}1.02.2026`, "01.".repeat(60_000)]) s.redact(t);
+    expect(performance.now() - start).toBeLessThan(10_000);
   });
 });
 

@@ -10,6 +10,16 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+### Security
+
+- **AI people protection recognises IBANs and phone numbers written with non-breaking spaces.** Word, PDFs and web
+  pages often use such spaces, and an IBAN, or a phone number the project does not know, reached the AI unprotected
+  when written with them.
+- **AI people protection finds IBANs and phone numbers right after something else.** In "KW52 DE89 3704 …" the code
+  usually hid the whole IBAN. A date, a short code, an IBAN or a known phone number could hide a phone number beside it
+  that the project does not know, as in "01.02.2026 0171 …".
+  French phone numbers written in pairs ("01.23.45.67.89") were taken for dates; they are recognised now.
+
 ### Fixed
 
 - **The AI features work when the app is opened over plain http.** At a plain http address other than localhost, the

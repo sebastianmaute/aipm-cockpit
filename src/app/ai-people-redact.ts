@@ -40,8 +40,16 @@
 // - Emails, IBANs (mod-97 checked) and phone numbers are redacted even when not
 //   in the dictionary. An UNKNOWN phone needs a leading "+" or "0" (optionally
 //   inside "("), at least MIN_PHONE_DIGITS digits, and only space - . / ( ) as
-//   separators; date-shaped matches are rejected. A KNOWN phone is matched by
+//   separators; a match never starts at a date, so a phone after one and a space is found. A French number in
+//   pairs (01.23.45.67.89) starts like a date and is a phone. A KNOWN phone is matched by
 //   its digit sequence with any of those separators.
+// - An IBAN is looked for at EVERY place one could start: a short code before it ("KW52 DE89 …") reads as the start of
+//   a longer one, which fails the checksum or passes it by chance with part of the real one. A run that fails the
+//   checksum is not kept from the phone pattern: it may be a code and a phone ("KW52 0171 …"), or a mistyped IBAN.
+// - A typographic space (no-break, narrow, thin; text pasted from Word or a PDF has them) separates like a plain one.
+//   A text with one is read with plain spaces and as it is, and everything EITHER reading finds is redacted, so
+//   such a text is never redacted less than the text as written alone would be. The price: beside an IBAN with both
+//   kinds of space, the text as written can take an amount or a date for a phone.
 // - Characters nobody sees (a soft hyphen, a zero-width space, a direction mark) and the typographic hyphens U+2010
 //   and U+2011 can sit inside an item or be all that separates two. A text with one is read several ways and
 //   everything ANY reading finds is redacted (`readingsOf`), the plain reading included, so such a text is never
@@ -150,6 +158,11 @@ const HIDDEN_OR_TYPOGRAPHIC = /[\p{Default_Ignorable_Code_Point}\u2010\u2011]/u;
 /** The hidden characters that belong INSIDE a word; any other (a zero-width space, a direction mark) more often
  *  stands between two. */
 const IN_WORD = /^[\u00ad\u034f\u200c\u200d\u2060\ufe00-\ufe0f\u{e0000}-\u{e0fff}]$/u;
+
+/** Every space character but the plain one. */
+const TYPOGRAPHIC_SPACE = /(?! )\p{Zs}/u;
+/** Each is one UTF-16 unit, as the plain space is, so every index stays the same. */
+const plainSpaces = (s: string): string => s.replace(/\p{Zs}/gu, " ");
 
 const unhide = (s: string): string => s.replace(HIDDEN, "");
 /** The text as a reader sees it: no hidden characters, plain hyphens. */
@@ -342,14 +355,25 @@ function buildNameMatcher(names: readonly string[], canonical: Map<string, strin
 
 const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-])/g;
 const IBAN_RE = /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?(?![A-Za-z0-9])/g;
-const PHONE_RE = /(?<![\w+\-./(])\(?(?:\+[1-9]|00[1-9]|0[1-9])[\d \-./()]*\d(?!\d)/g;
-const DATE_START = /^\(?\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?!\d)/;
+/** A date where a phone could start, but not the first pairs of a French number (five pairs, one separator). */
+const NO_DATE = String.raw`(?!\(?(?!0[1-9]([.\-])\d\d(?:\1\d\d){3}(?![.\-]?\d))\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?!\d))`;
+const PHONE_RE = new RegExp(String.raw`(?<![\w+\-./(])${NO_DATE}\(?(?:\+[1-9]|00[1-9]|0[1-9])[\d \-./()]*\d(?!\d)`, "g");
+/** Every IBAN-shaped run, also one that starts inside another: a match is empty, the run is its group. */
+const EVERY_IBAN_RE = new RegExp(`(?=(${IBAN_RE.source}))`, "g");
 const PHONE_SEP = "[\\s\\-./()]*";
 // The same patterns over the LOOSE text (`looseView`). ★ None may START on a hidden character it could also have
 // taken from the left: a long run of them would then be scanned once per character.
 const LOOSE_EMAIL_RE = /(?<![A-Za-z0-9._%+\-\u00ad\u200b\u2011])[A-Za-z0-9._%+\-\u00ad\u200b\u2011]+@[A-Za-z0-9\-\u00ad\u200b\u2011]+(?:\.[A-Za-z0-9\-\u00ad\u200b\u2011]+)*\.[\u00ad\u200b]*[A-Za-z](?:[\u00ad\u200b]*[A-Za-z])+(?![A-Za-z0-9-])/g;
 const LOOSE_IBAN_RE = /(?<![A-Za-z0-9])[A-Z][\u00ad\u200b]*[A-Z][\u00ad\u200b]*\d[\u00ad\u200b]*\d(?:[ \u00ad\u200b]*[A-Z0-9]){11,30}/g;
-const LOOSE_PHONE_RE = /(?<![\w+\-./(])(?:\([\u00ad\u200b]*)?(?:\+[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*0[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*[1-9])[\d \-./()\u00ad\u200b\u2011]*\d(?!\d)/g;
+/** `NO_DATE` with hidden characters allowed between any two of its characters, and U+2011 for a hyphen. */
+const LOOSE_NO_DATE = (() => {
+  const h = String.raw`[\u00ad\u200b]*`;
+  const d = String.raw`${h}\d`;
+  const sep = String.raw`${h}[./\-\u2011]`;
+  const french = String.raw`0${h}[1-9](?:(?:${h}\.${d}${d}){4}|(?:${h}[\-\u2011]${d}${d}){4})(?!(?:${h}[.\-\u2011])?${d})`;
+  return String.raw`(?!(?:\(${h})?(?!${french})\d(?:${d})?${sep}${d}(?:${d})?${sep}${d}${d}(?:${d}){0,2}(?!${d}))`;
+})();
+const LOOSE_PHONE_RE = new RegExp(String.raw`(?<![\w+\-./(])${LOOSE_NO_DATE}(?:\([\u00ad\u200b]*)?(?:\+[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*0[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*[1-9])[\d \-./()\u00ad\u200b\u2011]*\d(?!\d)`, "g");
 const LOOSE_PHONE_SEP = "[\\s\\-./()\\u00ad\\u200b\\u2011]*";
 
 const digitsOf = (s: string) => s.replace(/\D/g, "");
@@ -378,7 +402,7 @@ function validIbanPrefix(match: string): string | null {
   }
 }
 
-/** Every checksum-valid IBAN in the loose text, longest first at each start. */
+/** The longest checksum-valid IBAN at every place of the loose text one can start; two may overlap. */
 function* looseIbans(text: string): Generator<{ start: number; end: number }> {
   const re = new RegExp(LOOSE_IBAN_RE);
   for (let m = re.exec(text); m; m = re.exec(text)) {
@@ -386,10 +410,9 @@ function* looseIbans(text: string): Generator<{ start: number; end: number }> {
     const ends = [...m[0].matchAll(/[A-Z0-9]/g)].map((c) => c.index + 1);
     const compacted = m[0].replace(/[ \u00ad\u200b]/g, "");
     const count = ends.findLastIndex((e, i) => !/[A-Za-z0-9]/.test(text[m.index + e] ?? "") && ibanValid(compacted.slice(0, i + 1)));
-    const end = count < 0 ? 0 : ends[count]!;
-    if (end > 0) yield { start: m.index, end: m.index + end };
-    // On from the IBAN, or from the next place one could start: another may stand inside a run that failed.
-    re.lastIndex = m.index + (end || 1);
+    if (count >= 0) yield { start: m.index, end: m.index + ends[count]! };
+    // On from the next place one could start: another may stand inside this run, whether it failed or passed by chance.
+    re.lastIndex = m.index + 1;
   }
 }
 
@@ -401,14 +424,12 @@ function looksLikeAName(word: string): boolean {
 }
 
 function phoneAccepted(match: string): boolean {
-  return digitsOf(match).length >= MIN_PHONE_DIGITS && !DATE_START.test(match);
+  return digitsOf(match).length >= MIN_PHONE_DIGITS;
 }
 
 // --- the session --------------------------------------------------------------
 
-/** `kind: null` reserves a range unchanged (an IBAN-shaped run that fails the
- *  checksum), so no phone pattern can match inside it. */
-type Span = { start: number; end: number; kind: Kind | null; key: string; spelling: string };
+type Span = { start: number; end: number; kind: Kind; key: string; spelling: string };
 
 const KINDS: readonly Kind[] = ["person", "email", "phone", "iban"];
 /** A redaction cache's bounds (S4): entries, and characters held (original plus redaction). */
@@ -435,20 +456,23 @@ export function mergeBatch(accepted: readonly Span[], batch: readonly Span[]): r
 }
 
 const WORDY = /[\p{L}\p{N}]/u;
-/** `accepted` plus the part of every span in `batch` it does not cover yet, so nothing either has found is left out.
- *  A part of a span is an item of its own: it restores as the text it replaced, never as the whole item. */
-function addUncovered(accepted: readonly Span[], batch: readonly Span[], original: string): readonly Span[] {
+/** The part of every span in `batch` that `accepted` does not cover. A part of a span is an item of its own: it restores as the text it replaced, never as the whole item.
+ *  `batch` is sorted by start; where two of its spans overlap, the first has the text they share. */
+function uncovered(accepted: readonly Span[], batch: readonly Span[], original: string): readonly Span[] {
   const added: Span[] = [];
   let i = 0;
+  let done = 0;
   for (const c of batch) {
-    if (c.kind === null) continue;
-    while (i < accepted.length && accepted[i]!.end <= c.start) i++;
-    let from = c.start;
+    if (c.end <= done) continue;
+    let from = Math.max(c.start, done);
+    done = c.end;
+    while (i < accepted.length && accepted[i]!.end <= from) i++;
     const add = (to: number) => {
       if (from === c.start && to === c.end) return void added.push(c);
       let start = from;
       let end = to;
-      while (start < end && !WORDY.test(original[start]!) && !isSurrogate(original, start)) start++;
+      // "+" and "(" stay: without its "+" a leftover phone is not recognised as one.
+      while (start < end && !/[+(]/.test(original[start]!) && !WORDY.test(original[start]!) && !isSurrogate(original, start)) start++;
       while (end > start && !WORDY.test(original[end - 1]!) && !isSurrogate(original, end - 1)) end--;
       if (start === end) return;
       const spelling = original.slice(start, end);
@@ -460,6 +484,11 @@ function addUncovered(accepted: readonly Span[], batch: readonly Span[], origina
     }
     if (from < c.end) add(c.end);
   }
+  return added;
+}
+/** `accepted` plus what it does not cover of `batch`, so nothing either has found is left out. */
+function addUncovered(accepted: readonly Span[], batch: readonly Span[], original: string): readonly Span[] {
+  const added = uncovered(accepted, batch, original);
   return added.length === 0 ? accepted : [...accepted, ...added].sort((a, b) => a.start - b.start);
 }
 /** The last span of `list` overlapping each asked one. Both sorted and disjoint, so one walk over `list` serves all. */
@@ -549,7 +578,12 @@ class Session implements RedactionSession {
 
   /** Every span to replace, sorted and disjoint. */
   private spansOf(text: string): readonly Span[] {
-    return HIDDEN_OR_TYPOGRAPHIC.test(text) ? this.readingsOf(text) : this.strictSpans(text);
+    const read = (t: string) => (HIDDEN_OR_TYPOGRAPHIC.test(t) ? this.readingsOf(t) : this.strictSpans(t));
+    if (!TYPOGRAPHIC_SPACE.test(text)) return read(text);
+    // ★ Two WHOLE readings, never plain spaces inside one of the patterns: only then is nothing the text as written
+    // shows ever lost, whichever pattern finds it.
+    const plain = read(plainSpaces(text)).map((s) => ({ ...s, spelling: text.slice(s.start, s.end) }));
+    return addUncovered(plain, read(text), text);
   }
 
   /** A text with hidden characters or typographic hyphens, read four ways. Each reading adds what the ones before it
@@ -609,19 +643,25 @@ class Session implements RedactionSession {
   /** The rules in the header, over a text as it is. Kinds are taken in priority order; one batch per pattern. */
   private strictSpans(text: string): readonly Span[] {
     const at = (m: RegExpExecArray) => ({ start: m.index, end: m.index + m[0].length, spelling: m[0] });
-    let spans = mergeBatch([], [...text.matchAll(EMAIL_RE)].map((m) => ({ ...at(m), kind: "email" as const, key: m[0].toLowerCase() })));
-    spans = mergeBatch(spans, [...text.matchAll(IBAN_RE)].map((m) => {
-      const iban = validIbanPrefix(m[0]);
-      return iban
-        ? { start: m.index, end: m.index + iban.length, kind: "iban" as const, key: iban.replace(/ /g, ""), spelling: iban }
-        : { ...at(m), kind: null, key: "" };
-    }));
+    const ibanAt = (start: number, run: string): Span[] => {
+      const iban = validIbanPrefix(run);
+      return iban ? [{ start, end: start + iban.length, kind: "iban", key: iban.replace(/ /g, ""), spelling: iban }] : [];
+    };
+    const phonesIn = (s: string, from: number): Span[] => [...s.matchAll(PHONE_RE)].filter((m) => phoneAccepted(m[0]))
+      .map((m) => ({ start: from + m.index, end: from + m.index + m[0].length, kind: "phone", key: phoneKey(m[0]), spelling: m[0] }));
+
+    const emails = mergeBatch([], [...text.matchAll(EMAIL_RE)].map((m) => ({ ...at(m), kind: "email" as const, key: m[0].toLowerCase() })));
+    let known: readonly Span[] = [];
     for (const { re, key } of this.knownPhones) {
-      spans = mergeBatch(spans, [...text.matchAll(re)].map((m) => ({ ...at(m), kind: "phone" as const, key })));
+      known = mergeBatch(known, [...text.matchAll(re)].map((m) => ({ ...at(m), kind: "phone" as const, key })));
     }
-    spans = mergeBatch(spans, [...text.matchAll(PHONE_RE)].filter((m) => phoneAccepted(m[0]))
-      .map((m) => ({ ...at(m), kind: "phone" as const, key: phoneKey(m[0]) })));
-    return mergeBatch(spans, this.nameSpans(text, this.names.re));
+    // The phone pattern runs on through an IBAN or a known phone beside it. What is left of its match is read again on
+    // its own: another phone is one, an amount or a date is not.
+    const ibans = [...text.matchAll(EVERY_IBAN_RE)].flatMap((m) => ibanAt(m.index, m[1]!));
+    const certain = addUncovered(addUncovered(emails, ibans, text), known, text);
+    const phones = uncovered(certain, phonesIn(text, 0), text).flatMap((p) => phonesIn(p.spelling, p.start));
+
+    return addUncovered(addUncovered(certain, phones, text), this.nameSpans(text, this.names.re), text);
   }
 
   /** `altOf`: `text` is the loose text, and a match is looked up without what stands between its letters. */
@@ -653,18 +693,16 @@ class Session implements RedactionSession {
     const occurrences: Occurrence[] = [];
     for (const s of spans) {
       out += text.slice(at, s.start);
-      if (s.kind === null) out += s.spelling;
-      else {
-        const placeholder = this.placeholder(s, s.kind);
-        occurrences.push({ at: out.length, end: out.length + placeholder.length, token: placeholder.slice(1, -1).toLowerCase(), spelling: s.spelling });
-        out += placeholder;
-      }
+      const placeholder = this.placeholder(s);
+      occurrences.push({ at: out.length, end: out.length + placeholder.length, token: placeholder.slice(1, -1).toLowerCase(), spelling: s.spelling });
+      out += placeholder;
       at = s.end;
     }
     return { out: out + text.slice(at), occurrences };
   }
 
-  private placeholder(s: Span, kind: Kind): string {
+  private placeholder(s: Span): string {
+    const { kind } = s;
     let n = this.numberOf[kind].get(s.key);
     if (n === undefined) {
       n = this.numberOf[kind].size + 1;
