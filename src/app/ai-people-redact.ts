@@ -40,8 +40,11 @@
 // - Emails, IBANs (mod-97 checked) and phone numbers are redacted even when not
 //   in the dictionary. An UNKNOWN phone needs a leading "+" or "0" (optionally
 //   inside "("), at least MIN_PHONE_DIGITS digits, and only space - . / ( ) as
-//   separators; date-shaped matches are rejected. A KNOWN phone is matched by
+//   separators; a match never starts at a date, so a phone after one is found. A French number in
+//   pairs (01.23.45.67.89) starts like a date and is a phone. A KNOWN phone is matched by
 //   its digit sequence with any of those separators.
+// - An IBAN is looked for at EVERY place one could start: a short code before it ("KW52 DE89 …") reads as the start of
+//   a longer one, which fails the checksum or passes it by chance with part of the real one.
 // - A typographic space (no-break, narrow, thin; text pasted from Word or a PDF has them) separates like a plain one.
 //   A text with one is read with plain spaces and as it is, and everything EITHER reading finds is redacted: the
 //   plain reading alone would run a date and the phone number after it together and then refuse both.
@@ -350,14 +353,25 @@ function buildNameMatcher(names: readonly string[], canonical: Map<string, strin
 
 const EMAIL_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-])/g;
 const IBAN_RE = /(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?(?![A-Za-z0-9])/g;
-const PHONE_RE = /(?<![\w+\-./(])\(?(?:\+[1-9]|00[1-9]|0[1-9])[\d \-./()]*\d(?!\d)/g;
-const DATE_START = /^\(?\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?!\d)/;
+/** A date where a phone could start, but not the first pairs of a French number (five pairs, one separator). */
+const NO_DATE = String.raw`(?!\(?(?!0[1-9]([.\-])\d\d(?:\1\d\d){3}(?![.\-]?\d))\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(?!\d))`;
+const PHONE_RE = new RegExp(String.raw`(?<![\w+\-./(])${NO_DATE}\(?(?:\+[1-9]|00[1-9]|0[1-9])[\d \-./()]*\d(?!\d)`, "g");
+/** Every IBAN-shaped run, also one that starts inside another: a match is empty, the run is its group. */
+const EVERY_IBAN_RE = new RegExp(`(?=(${IBAN_RE.source}))`, "g");
 const PHONE_SEP = "[\\s\\-./()]*";
 // The same patterns over the LOOSE text (`looseView`). ★ None may START on a hidden character it could also have
 // taken from the left: a long run of them would then be scanned once per character.
 const LOOSE_EMAIL_RE = /(?<![A-Za-z0-9._%+\-\u00ad\u200b\u2011])[A-Za-z0-9._%+\-\u00ad\u200b\u2011]+@[A-Za-z0-9\-\u00ad\u200b\u2011]+(?:\.[A-Za-z0-9\-\u00ad\u200b\u2011]+)*\.[\u00ad\u200b]*[A-Za-z](?:[\u00ad\u200b]*[A-Za-z])+(?![A-Za-z0-9-])/g;
 const LOOSE_IBAN_RE = /(?<![A-Za-z0-9])[A-Z][\u00ad\u200b]*[A-Z][\u00ad\u200b]*\d[\u00ad\u200b]*\d(?:[ \u00ad\u200b]*[A-Z0-9]){11,30}/g;
-const LOOSE_PHONE_RE = /(?<![\w+\-./(])(?:\([\u00ad\u200b]*)?(?:\+[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*0[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*[1-9])[\d \-./()\u00ad\u200b\u2011]*\d(?!\d)/g;
+/** `NO_DATE` with hidden characters allowed between any two of its characters, and U+2011 for a hyphen. */
+const LOOSE_NO_DATE = (() => {
+  const h = String.raw`[\u00ad\u200b]*`;
+  const d = String.raw`${h}\d`;
+  const sep = String.raw`${h}[./\-\u2011]`;
+  const french = String.raw`0${h}[1-9]${h}([.\-\u2011])${d}${d}(?:${h}\1${d}${d}){3}(?!(?:${h}[.\-\u2011])?${d})`;
+  return String.raw`(?!(?:\(${h})?(?!${french})\d(?:${d})?${sep}${d}(?:${d})?${sep}${d}${d}(?:${d}){0,2}(?!${d}))`;
+})();
+const LOOSE_PHONE_RE = new RegExp(String.raw`(?<![\w+\-./(])${LOOSE_NO_DATE}(?:\([\u00ad\u200b]*)?(?:\+[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*0[\u00ad\u200b]*[1-9]|0[\u00ad\u200b]*[1-9])[\d \-./()\u00ad\u200b\u2011]*\d(?!\d)`, "g");
 const LOOSE_PHONE_SEP = "[\\s\\-./()\\u00ad\\u200b\\u2011]*";
 
 const digitsOf = (s: string) => s.replace(/\D/g, "");
@@ -386,7 +400,7 @@ function validIbanPrefix(match: string): string | null {
   }
 }
 
-/** Every checksum-valid IBAN in the loose text, longest first at each start. */
+/** The longest checksum-valid IBAN at every place of the loose text one can start; two may overlap. */
 function* looseIbans(text: string): Generator<{ start: number; end: number }> {
   const re = new RegExp(LOOSE_IBAN_RE);
   for (let m = re.exec(text); m; m = re.exec(text)) {
@@ -394,10 +408,9 @@ function* looseIbans(text: string): Generator<{ start: number; end: number }> {
     const ends = [...m[0].matchAll(/[A-Z0-9]/g)].map((c) => c.index + 1);
     const compacted = m[0].replace(/[ \u00ad\u200b]/g, "");
     const count = ends.findLastIndex((e, i) => !/[A-Za-z0-9]/.test(text[m.index + e] ?? "") && ibanValid(compacted.slice(0, i + 1)));
-    const end = count < 0 ? 0 : ends[count]!;
-    if (end > 0) yield { start: m.index, end: m.index + end };
-    // On from the IBAN, or from the next place one could start: another may stand inside a run that failed.
-    re.lastIndex = m.index + (end || 1);
+    if (count >= 0) yield { start: m.index, end: m.index + ends[count]! };
+    // On from the next place one could start: another may stand inside this run, whether it failed or passed by chance.
+    re.lastIndex = m.index + 1;
   }
 }
 
@@ -409,7 +422,7 @@ function looksLikeAName(word: string): boolean {
 }
 
 function phoneAccepted(match: string): boolean {
-  return digitsOf(match).length >= MIN_PHONE_DIGITS && !DATE_START.test(match);
+  return digitsOf(match).length >= MIN_PHONE_DIGITS;
 }
 
 // --- the session --------------------------------------------------------------
@@ -444,14 +457,17 @@ export function mergeBatch(accepted: readonly Span[], batch: readonly Span[]): r
 
 const WORDY = /[\p{L}\p{N}]/u;
 /** `accepted` plus the part of every span in `batch` it does not cover yet, so nothing either has found is left out.
- *  A part of a span is an item of its own: it restores as the text it replaced, never as the whole item. */
+ *  A part of a span is an item of its own: it restores as the text it replaced, never as the whole item.
+ *  `batch` is sorted by start; where two of its spans overlap, the first has the text they share. */
 function addUncovered(accepted: readonly Span[], batch: readonly Span[], original: string): readonly Span[] {
   const added: Span[] = [];
   let i = 0;
+  let done = 0;
   for (const c of batch) {
-    if (c.kind === null) continue;
-    while (i < accepted.length && accepted[i]!.end <= c.start) i++;
-    let from = c.start;
+    if (c.kind === null || c.end <= done) continue;
+    let from = Math.max(c.start, done);
+    done = c.end;
+    while (i < accepted.length && accepted[i]!.end <= from) i++;
     const add = (to: number) => {
       if (from === c.start && to === c.end) return void added.push(c);
       let start = from;
@@ -634,7 +650,12 @@ class Session implements RedactionSession {
     }
     spans = mergeBatch(spans, [...text.matchAll(PHONE_RE)].filter((m) => phoneAccepted(m[0]))
       .map((m) => ({ ...at(m), kind: "phone" as const, key: phoneKey(m[0]) })));
-    return mergeBatch(spans, this.nameSpans(text, this.names.re));
+    spans = mergeBatch(spans, this.nameSpans(text, this.names.re));
+    const ibans = [...text.matchAll(EVERY_IBAN_RE)].flatMap((m) => {
+      const iban = validIbanPrefix(m[1]!);
+      return iban ? [{ start: m.index, end: m.index + iban.length, kind: "iban" as const, key: iban.replace(/ /g, ""), spelling: iban }] : [];
+    });
+    return ibans.length === 0 ? spans : addUncovered(addUncovered([], spans, text), ibans, text);
   }
 
   /** `altOf`: `text` is the loose text, and a match is looked up without what stands between its letters. */
