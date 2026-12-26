@@ -136,7 +136,7 @@
     "@tiptap/extension-text-align": "^3.35.2",
     "@tiptap/react": "^3.35.2",
     "@tiptap/starter-kit": "^3.35.2",
-    "date-holidays": "^3.40.0",
+    "date-holidays": "^4.0.1",
     "dompurify": "^3.5.1",
     "lucide-react": "^1.91.0",
     "next": "16.5.3",
