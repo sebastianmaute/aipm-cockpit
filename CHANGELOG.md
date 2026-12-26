@@ -10,6 +10,12 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+## [1.23.2] - 2026-12-26 "Munro"
+
+A security release: AI people protection now catches names, email addresses, phone numbers and IBANs with invisible
+characters inside, and the server is stricter about calls from other websites. If you run the app on a server, reload
+the tabs that were open during the update.
+
 ### Fixed
 
 - **The AI features work when the app is opened over plain http.** At a plain http address other than localhost, the
@@ -28,9 +34,8 @@ longer carries its own changelog comment.
 - **Upload limits hold when an upload does not state its size.** Dictation stops reading at 25 MB, and the Jira,
   Confluence and TimeLog routes accept at most 2 MB.
 - **Pages a browser loads in advance carry the content security policy.** They could be served without it.
-- **AI people protection tells near-identical names in capitals apart.** Of two people whose names differ only in a
-  space, the other one could come back when a soft hyphen stood in that place. A known phone number with a hidden
-  character after its plus sign no longer comes back with two.
+- **A known phone number keeps a single plus sign.** One with a hidden character after its plus sign came back from
+  the AI with two.
 
 ## [1.23.1] - 2026-12-21 "Munro"
 
