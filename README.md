@@ -19,34 +19,7 @@ https://github.com/user-attachments/assets/84b8ec64-25ec-4a76-91cf-9855cc346245
 
 ---
 
-## Why AI PM Cockpit
-
-**A copilot that knows *this* project.**
-The Claude assistant is grounded in your operating guides, so its advice fits this project rather than reading like a generic chatbot. Per-view "Ask Claude" prompts and one-tap starters (a risk review, a weekly status update, a stakeholder update, "prioritize all tasks") mean the tool tells you the next step and can take it, creating and updating tasks, RAID, changes, milestones, stakeholders and the project's own details in natural language. On a Turso portfolio, scheduled jobs analyse a project daily or weekly and keep each run as a report under Portfolio → Scheduled reports.
-
-**It tells you what it cannot see.**
-The assistant knows which view you are on. On Open Points it also knows what your current filters are showing; on Workload, Gantt and Budget it gets project totals and is told they do not reflect the view's own filters. Where no tool can answer it says so, for example for time bookings or comparing projects.
-
-**AI under your control.**
-People protection is on by default: before a request leaves the browser, the names, e-mail addresses and phone numbers of the people the project knows, and IBANs, become placeholders, and the real names are put back into the reply. Per project, Settings → AI Assistant can send every change the chat proposes to a review card, keep hourly rates out of Plan with AI and turn background AI off. A deployment can force each of these on, switch AI off, send it through the organisation's AI gateway or restrict it to the organisation's own Anthropic keys ([RUNBOOK](docs/RUNBOOK.md#upgrading-to-1210)). AI chats saved on a Turso project are encrypted, private to their writer and deleted after a retention period. Documents the AI wrote or changed are marked as AI-generated, in the app and in their downloads, and the usage panel counts every AI feature, with an optional weekly cap on background AI. A [compliance pack](docs/compliance/README.md) in English and German gives an operator input for their data-protection and AI-governance review.
-
-**Plugs into the stack you already use.**
-Pull people in from Outlook, attach documents straight from SharePoint, push milestones to your calendar, sync a two-way Jira project (plus optional read-only monitor projects), and fold actual Timelog bookings into your budget, without re-keying the same data. A deployment that does not offer Jira or Timelog (or Confluence, the ECB exchange rates or cloud speech-to-text) can switch them off with a single server setting ([RUNBOOK](docs/RUNBOOK.md#switching-integrations-off-for-a-deployment-run-time-optional)).
-
-**Own your data.**
-It runs in your browser with no backend account. Bring your own API keys; they're encrypted at rest (AES-256-GCM, device-sealed).
-
-**One cockpit for the whole engagement.**
-Project-health RAG, RAID and change-control registers, a stakeholder register with RACI, resource capacity and budget with Earned Value (in EUR, USD, GBP or INR), and a multi-project portfolio, all in one surface, with a landing dashboard that opens on what needs you. Reassigning a task moves its remaining planned hours to the new owner; Plan with AI sees the project's open tasks, milestones and RACI, and on a shared Turso database each person's load in other projects; and Claude checks absences before it sets a date or gives someone work.
-
-**A solo consultant and a regulated multi-workstream programme run the same tool.**
-No two project leads track the same things, so the cockpit bends to fit: see work as a table, Kanban board or Gantt, toggle whole feature modules off, pick a Simple / Modular / Advanced mode that gates complexity, and start from a reusable project template that presets it all.
-
-### Built to be trusted
-
-The cockpit is in active friendly-user testing, used by project leads on real projects. It is backed by a unit and component suite under coverage floors that are enforced rather than merely reported (lines, statements, functions and branches, plus tighter per-engine floors), a WCAG accessibility gate (axe across 17 views × 7 theme/scheme combinations), semgrep SAST, and duplication and file-size ratchets, all blocking in CI. Local-first and bring-your-own-key by design: no server stores your data or credentials (the handful of API routes are stateless proxies to services you configure), so the browser profile is the security boundary (see [Security Model](docs/security.md#security-model)).
-
-### See it in a minute
+## See it in a minute
 
 1. Install the desktop app from the [Releases page](https://github.com/sebastianmaute/aipm-cockpit/releases), open it, and click **Explore a demo project** to load a realistic workspace.
 2. Add or import tasks; view them as a table, a Kanban board, or a Gantt chart.
@@ -54,6 +27,22 @@ The cockpit is in active friendly-user testing, used by project leads on real pr
 4. Wire up Jira / Microsoft 365 / Timelog in Settings when you want it plugged into your stack.
 
 Prefer to watch first? The [YouTube channel](https://www.youtube.com/@aipmcockpit) has narrated guides to getting started, the AI features and the main parts of the app.
+
+## Why AI PM Cockpit
+
+- **A copilot that knows this project.** Claude's advice is grounded in your operating guides. It suggests the next step and can take it: it creates and updates tasks, RAID, changes, milestones, stakeholders and the project's own details in natural language. One-tap starters cover a risk review, a weekly status update or a stakeholder update.
+- **It tells you what it cannot see.** The assistant knows which view you are on. Where no tool can answer it says so, for example for time bookings or comparing projects.
+- **AI under your control.** People protection is on by default: before a request leaves the browser, the names, e-mail addresses and phone numbers of the people the project knows, and IBANs, become placeholders. You can have every change the chat proposes sent to a review card, and turn background AI off. A deployment can force these settings on, switch AI off or send it through the organisation's AI gateway ([RUNBOOK](docs/RUNBOOK.md#upgrading-to-1210)). A [compliance pack](docs/compliance/README.md) in English and German supports your data-protection and AI-governance review.
+- **Plugs into the stack you already use.** Pull people in from Outlook, attach documents from SharePoint, push milestones to your calendar, sync a two-way Jira project, and fold Timelog bookings into your budget. A deployment can switch off integrations it does not offer ([RUNBOOK](docs/RUNBOOK.md#switching-integrations-off-for-a-deployment-run-time-optional)).
+- **Own your data.** It runs in your browser with no backend account. Bring your own API keys; they're encrypted at rest (AES-256-GCM, device-sealed).
+- **One cockpit for the whole engagement.** Project health, RAID and change control, stakeholders with RACI, resource capacity, budget with Earned Value, and a multi-project portfolio, with a dashboard that opens on what needs you.
+- **Fits a solo consultant and a regulated programme.** See work as a table, Kanban board or Gantt, turn whole feature modules off, pick a Simple, Modular or Advanced mode, and start from a reusable project template.
+
+The [feature list](docs/features.md) describes each feature in detail.
+
+### Built to be trusted
+
+The cockpit is in active friendly-user testing, used by project leads on real projects. It is backed by a unit and component suite under coverage floors that are enforced rather than merely reported (lines, statements, functions and branches, plus tighter per-engine floors), a WCAG accessibility gate (axe across 17 views × 7 theme/scheme combinations), semgrep SAST, and duplication and file-size ratchets, all blocking in CI. Local-first and bring-your-own-key by design: no server stores your data or credentials (the handful of API routes are stateless proxies to services you configure), so the browser profile is the security boundary (see [Security Model](docs/security.md#security-model)).
 
 ### Screenshots
 
@@ -68,6 +57,13 @@ All taken in the desktop app on the demo project. Click any image for the full s
 <td><a href="docs/assets/gantt.png"><img src="docs/assets/gantt.png" alt="Gantt chart with milestones, dependency arrows and the chart-layer menu open"></a><br><sub><b>Gantt.</b> Tasks and milestones on a timeline (drag a milestone, or move it with the arrow keys, to change its date); the View menu switches dependencies, holidays, absences, critical path and baseline on and off.</sub></td>
 <td><a href="docs/assets/raid.png"><img src="docs/assets/raid.png" alt="Editing a RAID risk: category, status, owner, target date, mitigation plan and linked tasks"></a><br><sub><b>RAID.</b> A risk with its mitigation plan, owner and linked task.</sub></td>
 </tr>
+</table>
+
+<details>
+<summary><b>More screenshots</b>: budget, changes, stakeholders, knowledge, settings and more</summary>
+<br>
+
+<table>
 <tr>
 <td><a href="docs/assets/budget.png"><img src="docs/assets/budget.png" alt="Budget view: contribution margin, cost burn, internal cost index and consumption per bucket and per role"></a><br><sub><b>Budget.</b> Budget buckets planned by role and month, with margin, cost burn and consumption.</sub></td>
 <td><a href="docs/assets/budget-report-efficiency.png"><img src="docs/assets/budget-report-efficiency.png" alt="Budget report: earned value figures and an at-current-efficiency forecast beside an hours burn-down chart"></a><br><sub><b>Budget report.</b> Earned value and a forecast at current efficiency, beside the burn-down.</sub></td>
@@ -93,6 +89,8 @@ All taken in the desktop app on the demo project. Click any image for the full s
 <td><a href="docs/assets/help.png"><img src="docs/assets/help.png" alt="Help: concepts, workflows and features, each explained in plain words with what it is, why it matters and where it lives in the app"></a><br><sub><b>Help.</b> Built-in explanations of every concept and workflow, at a Guided, Standard or Expert level.</sub></td>
 </tr>
 </table>
+
+</details>
 
 ---
 
@@ -168,7 +166,7 @@ a second inventory to keep in sync.
 
 ## Code signing
 
-Windows installers are not code-signed: no signing provider has been chosen (register §487). Windows
+Windows installers are not code-signed: no signing provider has been chosen yet. Windows
 therefore shows its **"Windows protected your PC"** box on first run, and names no publisher.
 
 What stands in for a signature:
@@ -255,7 +253,8 @@ rather than restating this one.
 ## Support
 
 If AI PM Cockpit saves you time, you can support its development through
-[GitHub Sponsors](https://github.com/sponsors/sebastianmaute).
+[GitHub Sponsors](https://github.com/sponsors/sebastianmaute) or
+[Ko-fi](https://ko-fi.com/sebastianmaute).
 
 ## License
 
