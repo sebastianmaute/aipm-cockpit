@@ -210,10 +210,9 @@ export const config = {
   matcher: [
     {
       source: "/((?!api|_next/static|_next/image|favicon.ico).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
+      // Only Next.js itself sends this header, for parts of pages. A page the BROWSER loads in advance (`Purpose:
+      // prefetch`) is a whole document it may show later, so it needs the policy like any other.
+      missing: [{ type: "header", key: "next-router-prefetch" }],
     },
   ],
 };

@@ -11,6 +11,7 @@ import {
 import { isInteractiveConsentLive } from "./ai-consent";
 import { AiDeploymentError, confirmAiDeployment } from "./ai-transport";
 import { isIntegrationDisabled } from "./integration-switches";
+import { OWN_CALL_HEADERS } from "./own-call-header";
 
 export interface SttConfig { lang: Lang; baseUrl: string; model: string; apiKey: string; }
 
@@ -77,7 +78,7 @@ export function createSttEngine(cfg: SttConfig): DictationEngine {
       form.append("file", blob, "audio.webm");
       form.append("model", cfg.model);
       form.append("baseUrl", cfg.baseUrl);
-      const res = await fetch("/api/stt", { method: "POST", headers: { "x-stt-key": cfg.apiKey }, body: form });
+      const res = await fetch("/api/stt", { method: "POST", headers: { "x-stt-key": cfg.apiKey, ...OWN_CALL_HEADERS }, body: form });
       if (!res.ok) { handlers?.onError(`stt-${res.status}`); return; }
       const data = (await res.json()) as { text?: string };
       if (data.text && data.text.trim()) handlers?.onFinal(data.text.trim());

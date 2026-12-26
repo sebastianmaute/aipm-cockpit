@@ -10,6 +10,28 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The AI features work when the app is opened over plain http.** At a plain http address other than localhost, the
+  server refused the app's own AI calls when an AI gateway was set up or keys were restricted to an organisation.
+
+### Security
+
+- **AI people protection sees through hidden characters.** A soft hyphen, a zero-width space or a similar invisible
+  character inside a name, an email address, a phone number or an IBAN let part or all of it reach the AI
+  unprotected. Text pasted from Word, a PDF or a web page can carry such characters. Known names, email addresses and
+  phone numbers and valid IBANs are now recognised with them inside, and so is a name written with a non-breaking
+  hyphen. The last letters of an unknown email address can still slip through when one splits its ending.
+- **Other websites can no longer use up the server's request limits.** The Jira, Confluence, TimeLog, exchange-rate
+  and dictation routes now refuse a call a browser sends from another site before counting it. Until now a page could
+  make the first four refuse everyone's real calls for a minute at a time.
+- **Upload limits hold when an upload does not state its size.** Dictation stops reading at 25 MB, and the Jira,
+  Confluence and TimeLog routes accept at most 2 MB.
+- **Pages a browser loads in advance carry the content security policy.** They could be served without it.
+- **AI people protection tells near-identical names in capitals apart.** Of two people whose names differ only in a
+  space, the other one could come back when a soft hyphen stood in that place. A known phone number with a hidden
+  character after its plus sign no longer comes back with two.
+
 ## [1.23.1] - 2026-12-21 "Munro"
 
 A maintenance release: updated libraries for the web app and the desktop app. Nothing changes in how the app works;

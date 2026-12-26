@@ -10,6 +10,7 @@ import { isPrivateHost } from "../_shared/proxy-ssrf";
 import { rateLimit } from "../jira/_rate-limit";
 import { readRequestLimit, STT_MAX_REQUESTS_ENV } from "../_shared/request-limit-config";
 import { refuseIfDisabled } from "../_shared/integration-switch";
+import { readCappedBody, refuseCrossSite } from "../_shared/request-guards";
 import { readAiGatewayConfig } from "../../ai-gateway-config";
 import { AI_GATEWAY_INVALID } from "../../ai-errors";
 
@@ -17,10 +18,8 @@ const TIMEOUT_MS = 30_000;
 // §806: dictation requests one caller may send per minute (`rateLimit`, scope "stt"), unless the operator
 // sets `AIPM_STT_MAX_REQUESTS` (`readRequestLimit`).
 export const STT_MAX_REQUESTS = 60;
-// 25MB — short recordings only. Checked twice: once via content-length before
-// formData() buffers the body (fast-path reject), and again post-parse on the
-// actual file size (a chunked request has no content-length and would
-// otherwise skip the pre-check, letting formData() buffer unbounded).
+// 25MB — short recordings only. Applied to the whole upload while it is read, so
+// one that does not declare its size is never held whole.
 const MAX_BYTES = 25 * 1024 * 1024;
 
 export interface SttForward {
@@ -36,7 +35,7 @@ export async function parseSttRequest(
   // §762 — dictation sends speech to a model provider, so the AI switch closes it too.
   // §786 — so does the people-protection lock: audio cannot be redacted, and a tab opened before the lock was set
   // has not heard about it yet.
-  const refused = refuseIfDisabled("stt") ?? refuseIfDisabled("ai") ?? refuseIfDisabled("ai-people");
+  const refused = refuseIfDisabled("stt") ?? refuseIfDisabled("ai") ?? refuseIfDisabled("ai-people") ?? refuseCrossSite(request);
   if (refused) return { error: refused };
   // An invalid AI gateway setting turns AI off for the deployment, so it closes dictation the same way: 503.
   if (readAiGatewayConfig(process.env).kind === "invalid") {
@@ -49,16 +48,12 @@ export async function parseSttRequest(
   const limited = rateLimit(request, "stt", readRequestLimit(process.env, STT_MAX_REQUESTS_ENV, STT_MAX_REQUESTS));
   if (limited) return { error: limited };
 
-  // Cap the upload before request.formData() buffers the whole body — an
-  // unbounded multipart body is a trivial memory-DoS on the serverless function.
-  const len = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(len) && len > MAX_BYTES) {
-    return { error: new Response("payload too large", { status: 413 }) };
-  }
-
   let form: FormData;
   try {
-    form = await request.formData();
+    const bytes = await readCappedBody(request, MAX_BYTES);
+    if (bytes === null) return { error: new Response("payload too large", { status: 413 }) };
+    // Parsed from the capped bytes: formData() on the request itself would read an undeclared body to its end.
+    form = await new Response(bytes, { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData();
   } catch {
     return { error: new Response("bad form", { status: 400 }) };
   }
@@ -68,11 +63,6 @@ export async function parseSttRequest(
   const baseUrl = String(form.get("baseUrl") ?? "");
   if (!(file instanceof Blob) || typeof model !== "string" || !baseUrl) {
     return { error: new Response("missing fields", { status: 400 }) };
-  }
-  // Defense-in-depth: a chunked request has no content-length (the pre-check
-  // above sees len=0 and skips), so re-check the actual parsed file size.
-  if (file instanceof Blob && file.size > MAX_BYTES) {
-    return { error: new Response("payload too large", { status: 413 }) };
   }
 
   // SSRF model: baseUrl is USER-configured (bring-your-own OpenAI-compatible

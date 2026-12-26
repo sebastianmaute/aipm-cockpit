@@ -61,6 +61,7 @@ import {
   type AiKeyRefusedReason,
 } from "./ai-errors";
 import { requestAiStatus } from "./ai-status-request";
+import { OWN_CALL_HEADERS } from "./own-call-header";
 import { AiPeopleProtectedContentError, hasUnredactableContent, type AiPrivacy } from "./ai-privacy";
 import { countUnrestoredPlaceholders, redactJsonBody, restoreJsonText } from "./ai-people-redact";
 import { logDiag } from "./diagnostics";
@@ -200,7 +201,7 @@ function directHeaders(apiKey: string, withBody: boolean): Record<string, string
 }
 
 function relayHeaders(apiKey: string, withBody: boolean): Record<string, string> {
-  return { ...baseHeaders(apiKey), ...(withBody ? JSON_BODY : {}) };
+  return { ...baseHeaders(apiKey), ...OWN_CALL_HEADERS, ...(withBody ? JSON_BODY : {}) };
 }
 
 /** `{ type: "error", error: { type: <string> } }` — Anthropic's own error, passed through. */

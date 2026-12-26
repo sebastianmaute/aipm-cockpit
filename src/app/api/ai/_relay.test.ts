@@ -3,6 +3,7 @@
 // The relay runs on the server only; undici's Request/ReadableStream are the real ones
 // under the node environment. Every upstream call goes through a fake `send`, so no
 // test reaches the network.
+import { OWN_CALL_HEADER, OWN_CALL_HEADERS } from "../../own-call-header";
 import { Readable } from "node:stream";
 import type { RequestOptions } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -198,8 +199,8 @@ describe("relay — refusals before any upstream call", () => {
   });
 
   // §805: a call that carries neither header is not a browser call from this app's pages.
-  // The app's own pages always send one of them, so refusing costs no browser user anything.
-  it("neither Sec-Fetch-Site nor Origin → 403 not-same-origin, nothing sent", async () => {
+  // The app's own calls carry its own header, so refusing costs no browser user anything.
+  it("neither own header, Sec-Fetch-Site nor Origin → 403 not-same-origin, nothing sent", async () => {
     const { send, calls } = fakeSend(respondWith(200, ANTHROPIC_OK));
     const req = new Request("http://localhost:3000/api/ai/messages", {
       method: "POST",
@@ -273,6 +274,22 @@ describe("relay — refusals before any upstream call", () => {
     }
     const ok = await relay(getModels({ "x-forwarded-for": ip }), "models", GATEWAY_ENV, send);
     expect(ok.status).toBe(200);
+  });
+
+  // Plain http on a host name: no Sec-Fetch-Site from the browser, no Origin on a GET, and a request.url that says
+  // localhost whatever the address bar says.
+  it.each([
+    ["messages", { method: "POST", body: "{}", headers: { origin: "http://cockpit.lan:3000" } }],
+    ["models", { headers: { referer: "http://cockpit.lan:3000/" } }],
+  ] as const)("the app's own header → %s relayed on plain http, and the header stays here", async (op, init) => {
+    const { send, calls } = fakeSend(respondWith(200, ANTHROPIC_OK));
+    const req = (own: Readonly<Record<string, string>>) => new Request(`http://localhost:3000/api/ai/${op}`, {
+      ...init, headers: { "x-api-key": KEY, host: "cockpit.lan:3000", ...init.headers, ...own },
+    });
+    expect((await relay(req({}), op, GATEWAY_ENV, send)).status).toBe(403);
+    expect((await relay(req(OWN_CALL_HEADERS), op, GATEWAY_ENV, send)).status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect(JSON.stringify(calls[0])).not.toContain(OWN_CALL_HEADER);
   });
 
   it("no Sec-Fetch-Site and the request's own Origin → relayed", async () => {
