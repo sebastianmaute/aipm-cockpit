@@ -47,8 +47,9 @@
 //   a longer one, which fails the checksum or passes it by chance with part of the real one. A run that fails the
 //   checksum is not kept from the phone pattern: it may be a code and a phone ("KW52 0171 …"), or a mistyped IBAN.
 // - A typographic space (no-break, narrow, thin; text pasted from Word or a PDF has them) separates like a plain one.
-//   A text with one is read with plain spaces and as it is, and everything EITHER reading finds is redacted: the
-//   plain reading alone would run a date and the phone number after it together and then refuse both.
+//   A text with one is read with plain spaces and as it is, and everything EITHER reading finds is redacted, so
+//   such a text is never redacted less than the text as written alone would be. The price: beside an IBAN with both
+//   kinds of space, the text as written can take an amount or a date for a phone.
 // - Characters nobody sees (a soft hyphen, a zero-width space, a direction mark) and the typographic hyphens U+2010
 //   and U+2011 can sit inside an item or be all that separates two. A text with one is read several ways and
 //   everything ANY reading finds is redacted (`readingsOf`), the plain reading included, so such a text is never
@@ -470,7 +471,8 @@ function uncovered(accepted: readonly Span[], batch: readonly Span[], original: 
       if (from === c.start && to === c.end) return void added.push(c);
       let start = from;
       let end = to;
-      while (start < end && !WORDY.test(original[start]!) && !isSurrogate(original, start)) start++;
+      // "+" and "(" stay: without its "+" a leftover phone is not recognised as one.
+      while (start < end && !/[+(]/.test(original[start]!) && !WORDY.test(original[start]!) && !isSurrogate(original, start)) start++;
       while (end > start && !WORDY.test(original[end - 1]!) && !isSurrogate(original, end - 1)) end--;
       if (start === end) return;
       const spelling = original.slice(start, end);
@@ -581,7 +583,7 @@ class Session implements RedactionSession {
     // ★ Two WHOLE readings, never plain spaces inside one of the patterns: only then is nothing the text as written
     // shows ever lost, whichever pattern finds it.
     const plain = read(plainSpaces(text)).map((s) => ({ ...s, spelling: text.slice(s.start, s.end) }));
-    return addUncovered(addUncovered([], plain, text), read(text), text);
+    return addUncovered(plain, read(text), text);
   }
 
   /** A text with hidden characters or typographic hyphens, read four ways. Each reading adds what the ones before it
@@ -655,12 +657,11 @@ class Session implements RedactionSession {
     }
     // The phone pattern runs on through an IBAN or a known phone beside it. What is left of its match is read again on
     // its own: another phone is one, an amount or a date is not.
-    const certain = addUncovered(addUncovered(emails, [...text.matchAll(IBAN_RE)].flatMap((m) => ibanAt(m.index, m[0])), text), known, text);
+    const ibans = [...text.matchAll(EVERY_IBAN_RE)].flatMap((m) => ibanAt(m.index, m[1]!));
+    const certain = addUncovered(addUncovered(emails, ibans, text), known, text);
     const phones = uncovered(certain, phonesIn(text, 0), text).flatMap((p) => phonesIn(p.spelling, p.start));
 
-    let spans = addUncovered(emails, [...text.matchAll(EVERY_IBAN_RE)].flatMap((m) => ibanAt(m.index, m[1]!)), text);
-    for (const batch of [known, phones, this.nameSpans(text, this.names.re)]) spans = addUncovered(spans, batch, text);
-    return spans;
+    return addUncovered(addUncovered(certain, phones, text), this.nameSpans(text, this.names.re), text);
   }
 
   /** `altOf`: `text` is the loose text, and a match is looked up without what stands between its letters. */

@@ -567,7 +567,6 @@ describe("no-break and other typographic spaces separate like a plain one", () =
     expect(s.redact(`pay ${iban} or call ${phone} today`)).toBe("pay [IBAN 1] or call [phone 1] today");
   });
 
-  // Read with plain spaces only, each of these would be ONE run that the date rule or the failed checksum lets through.
   it("never hides a phone the text as written shows: after a date, or after an IBAN-shaped code", () => {
     const s = fresh(DICT);
     expect(s.redact("01.02.2026\u00a00301 2345678")).toBe("01.02.2026\u00a0[phone 1]");
@@ -599,6 +598,11 @@ describe("no-break and other typographic spaces separate like a plain one", () =
 
   it("an IBAN with both kinds of space is one item", () => {
     expect(fresh(DICT).redact("DE89 3704 0044\u00a00532 0130 00")).toBe("[IBAN 1]");
+  });
+
+  // Not wanted for its own sake: it shows that the text as written is read too, which keeps anything from being lost.
+  it("what only the text as written shows is redacted too", () => {
+    expect(fresh(DICT).redact("DE89 3704 0044\u00a00532 0130 00 100 EUR")).toBe("[IBAN 1] [phone 1] EUR");
   });
 
   it("a placeholder on its own restores with the spaces it was written with", () => {
@@ -643,6 +647,25 @@ describe("a date, a code or another item beside it hides no phone or IBAN", () =
     expect(s.redact("0160 7654321 0301 2345678")).toBe("[phone 2] [phone 1]");
     expect(s.redact("DE89 3704 0044 0532 0130 00 0301 2345678")).toBe("[IBAN 1] [phone 1]");
     expect(s.restore("call [phone 1]")).toBe("call 0301 2345678");
+  });
+
+  it("an unknown phone with a + before a known one keeps its +", () => {
+    const s = fresh(dict([], [], ["0160 7654321"]));
+    expect(s.redact("+44 20 7946 0958 0160 7654321")).toBe("[phone 1] [phone 2]");
+    expect(s.redact("Tel +44 20 7946 0958 / 0160 7654321")).toBe("Tel [phone 1] / [phone 2]");
+    expect(s.redact("(+43) 1 5123456 0160 7654321")).toBe("[phone 3] [phone 2]");
+    expect(s.restore("call [phone 1]")).toBe("call +44 20 7946 0958");
+  });
+
+  it("after a code and an IBAN: an amount or a date stays, and a phone is the same item as elsewhere", () => {
+    const s = fresh(dict([]));
+    expect(s.redact("KW52 DE89 3704 0044 0532 0130 00 100 EUR")).toBe("KW52 [IBAN 1] 100 EUR");
+    expect(s.redact("KW52 DE89 3704 0044 0532 0130 00 01.02.2026")).toBe("KW52 [IBAN 1] 01.02.2026");
+    expect(s.redact("KW52 DE89 3704 0044 0532 0130 00 0301 2345678, 0301 2345678")).toBe("KW52 [IBAN 1] [phone 1], [phone 1]");
+  });
+
+  it("a name running into an email is found beside it", () => {
+    expect(fresh(dict(["Anna Brandvik"])).redact("Anna Brandvik@x.org")).toBe("[Person 1] [email 1]");
   });
 
   it("an amount or a date after an IBAN or a known phone stays", () => {
