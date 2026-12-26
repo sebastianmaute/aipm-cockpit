@@ -19,7 +19,7 @@ other websites. If you run the app on a server, reload the tabs that were open d
 ### Changed
 
 - **Updated libraries.** The web app runs Next.js 16.5.3 and the desktop app Electron 45.8.1; both bring security
-  fixes from their makers.
+  fixes from their makers. The Tiptap 3.35.3 text editor, the icon set and other libraries are updated too.
 
 ### Fixed
 

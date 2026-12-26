@@ -31,8 +31,8 @@ It said **nine** for six releases after five Tiptap extensions and `lucide-react
 
 `typescript` 6 · `eslint` 10 + `eslint-config-next` (exact; its patch moves on its own, 16.4.5 beside `next` 16.4.2 today) · `tailwindcss` 4 + `@tailwindcss/postcss` ·
 `vitest` 5 + `@vitest/coverage-v8` + `jsdom` · `@testing-library/{react,jest-dom,user-event}` ·
-`dom-accessibility-api` · `fake-indexeddb` · `fast-check` (property tests) · `msw` · `@playwright/test` 1.64 +
-`@axe-core/playwright` 4.14 (the e2e CI image is `v1.64.1-jammy`) · `jscpd` (duplication gate) · `micromark` + `micromark-extension-gfm-table` (the compliance pack's Markdown parser, `scripts/compliance/pack-lib.mjs`) · `@vitejs/plugin-react` · `jiti` · `@types/*`.
+`dom-accessibility-api` · `fake-indexeddb` · `fast-check` (property tests) · `msw` · `@playwright/test` 1.66 +
+`@axe-core/playwright` 4.14 (the e2e CI image is `v1.66.1-jammy`) · `jscpd` (duplication gate) · `micromark` + `micromark-extension-gfm-table` (the compliance pack's Markdown parser, `scripts/compliance/pack-lib.mjs`) · `@vitejs/plugin-react` · `jiti` · `@types/*`.
 Read the ranges off `package.json` `devDependencies`; only majors are quoted here.
 
 ## Desktop (`desktop/package.json`)
