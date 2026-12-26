@@ -542,6 +542,44 @@ describe("pattern kinds (redacted even when not in the dictionary)", () => {
   });
 });
 
+describe("no-break and other typographic spaces separate like a plain one", () => {
+  const DICT = dict(["Anna Brandvik"], [], ["+49 171 1234567"]);
+  const SPACES: [string, string][] = [
+    ["no-break space", "\u00a0"], ["narrow no-break space", "\u202f"], ["thin space", "\u2009"], ["figure space", "\u2007"],
+  ];
+
+  it.each(SPACES)("an IBAN and an unknown phone written with a %s", (_label, c) => {
+    const s = fresh(DICT);
+    const iban = "DE89 3704 0044 0532 0130 00".replaceAll(" ", c);
+    const phone = "+44 20 7946 0958".replaceAll(" ", c);
+    const text = `pay ${iban} or call ${phone} today`;
+    expect(s.redact(text)).toBe("pay [IBAN 1] or call [phone 1] today");
+    expect(s.restore(s.redact(text))).toBe(text);
+    // The plain spelling is the same item.
+    expect(s.redact("DE89 3704 0044 0532 0130 00, +44 20 7946 0958")).toBe("[IBAN 1], [phone 1]");
+  });
+
+  it.each(SPACES)("the same with a hidden character inside as well: %s", (_label, c) => {
+    const s = fresh(DICT);
+    const iban = "DE89 37\u00ad04 0044 0532 0130 00".replaceAll(" ", c);
+    const phone = "+44 20 79\u200b46 0958".replaceAll(" ", c);
+    expect(s.redact(`pay ${iban} or call ${phone} today`)).toBe("pay [IBAN 1] or call [phone 1] today");
+  });
+
+  // Read with plain spaces only, each of these would be ONE run that the date rule or the failed checksum lets through.
+  it("never hides a phone the text as written shows: after a date, or after an IBAN-shaped code", () => {
+    const s = fresh(DICT);
+    expect(s.redact("01.02.2026\u00a00301 2345678")).toBe("01.02.2026\u00a0[phone 1]");
+    expect(s.redact("AB12 3456\u00a00301 2345 6789")).toBe("AB12 3456\u00a0[phone 2]");
+  });
+
+  it("leaves other text with such spaces as it is, and names and known phones as before", () => {
+    const s = fresh(DICT);
+    for (const t of ["10\u00a0000\u00a0EUR", "am 01.02.2026\u00a0um 09:30", "z.\u00a0B. 5\u202f%", "AB12\u00a03456\u00a07890\u00a01234\u00a05678"]) expect(s.redact(t)).toBe(t);
+    expect(s.redact("Anna\u00a0Brandvik, +49\u00a0171\u00a01234567")).toBe("[Person 1], [phone 1]");
+  });
+});
+
 describe("redactionSessionFor", () => {
   it("the same key list returns the same numbering; another key list numbers afresh", () => {
     const d1 = dict(["Sofia Ramirez", "Noah Bennett"]);

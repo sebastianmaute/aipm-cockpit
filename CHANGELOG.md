@@ -10,6 +10,12 @@ longer carries its own changelog comment.
 
 ## [Unreleased]
 
+### Security
+
+- **AI people protection recognises IBANs and phone numbers written with non-breaking spaces.** Word, PDFs and web
+  pages often use such spaces, and an IBAN, or a phone number the project does not know, reached the AI unprotected
+  when written with them.
+
 ### Fixed
 
 - **The AI features work when the app is opened over plain http.** At a plain http address other than localhost, the

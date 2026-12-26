@@ -42,6 +42,9 @@
 //   inside "("), at least MIN_PHONE_DIGITS digits, and only space - . / ( ) as
 //   separators; date-shaped matches are rejected. A KNOWN phone is matched by
 //   its digit sequence with any of those separators.
+// - A typographic space (no-break, narrow, thin; text pasted from Word or a PDF has them) separates like a plain one.
+//   A text with one is read with plain spaces and as it is, and everything EITHER reading finds is redacted: the
+//   plain reading alone would run a date and the phone number after it together and then refuse both.
 // - Characters nobody sees (a soft hyphen, a zero-width space, a direction mark) and the typographic hyphens U+2010
 //   and U+2011 can sit inside an item or be all that separates two. A text with one is read several ways and
 //   everything ANY reading finds is redacted (`readingsOf`), the plain reading included, so such a text is never
@@ -151,6 +154,11 @@ const HIDDEN_OR_TYPOGRAPHIC = /[\p{Default_Ignorable_Code_Point}\u2010\u2011]/u;
  *  stands between two. */
 const IN_WORD = /^[\u00ad\u034f\u200c\u200d\u2060\ufe00-\ufe0f\u{e0000}-\u{e0fff}]$/u;
 
+/** Every space character but the plain one. */
+const TYPOGRAPHIC_SPACE = /(?! )\p{Zs}/u;
+/** Each is one UTF-16 unit, as the plain space is, so every index stays the same. */
+const plainSpaces = (s: string): string => s.replace(/\p{Zs}/gu, " ");
+
 const unhide = (s: string): string => s.replace(HIDDEN, "");
 /** The text as a reader sees it: no hidden characters, plain hyphens. */
 const visible = (s: string): string => unhide(s).replace(TYPOGRAPHIC_HYPHEN, "-");
@@ -192,7 +200,7 @@ const H = "\u00ad";
 const Z = "\u200b";
 const looseView = (original: string): View => {
   const v = viewOf(original, (c) => (IN_WORD.test(c) ? H : Z));
-  return { ...v, text: v.text.replace(TYPOGRAPHIC_HYPHEN, "\u2011") };
+  return { ...v, text: plainSpaces(v.text).replace(TYPOGRAPHIC_HYPHEN, "\u2011") };
 };
 /** `literal` with hidden characters allowed between any two of its characters. */
 const looseLiteral = (literal: string): string =>
@@ -549,7 +557,11 @@ class Session implements RedactionSession {
 
   /** Every span to replace, sorted and disjoint. */
   private spansOf(text: string): readonly Span[] {
-    return HIDDEN_OR_TYPOGRAPHIC.test(text) ? this.readingsOf(text) : this.strictSpans(text);
+    if (HIDDEN_OR_TYPOGRAPHIC.test(text)) return this.readingsOf(text);
+    const asWritten = this.strictSpans(text);
+    if (!TYPOGRAPHIC_SPACE.test(text)) return asWritten;
+    const plain = this.strictSpans(plainSpaces(text)).map((s) => ({ ...s, spelling: text.slice(s.start, s.end) }));
+    return addUncovered(addUncovered([], plain, text), asWritten, text);
   }
 
   /** A text with hidden characters or typographic hyphens, read four ways. Each reading adds what the ones before it
@@ -585,9 +597,10 @@ class Session implements RedactionSession {
     add(onto(loose, [...looseIbans(loose.text)].map((m) => ({ ...looseSpan(m, "iban"), key: visible(loose.text.slice(m.start, m.end)).replace(/ /g, "") }))));
     for (const { loose: re, key } of this.knownPhones) add(onto(loose, looseAll(re).map((m) => looseSpan(m, "phone", key))));
     add(onto(loose, this.nameSpans(loose.text, full, altOf)));
-    // 2. The likely reading: a soft hyphen is inside a word, a zero-width space stands between two.
+    // 2. The likely reading: a soft hyphen is inside a word, a zero-width space stands between two, and every space is
+    //    a plain one.
     const likely = viewOf(original, (c) => (IN_WORD.test(c) ? "" : " "));
-    add(onto(likely, this.strictSpans(likely.text)));
+    add(onto(likely, this.strictSpans(plainSpaces(likely.text))));
     // 3. The text as it is.
     add(this.strictSpans(original));
     // 4. Anything split by a hidden character that no reading above put together. An email found here can only have
