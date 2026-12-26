@@ -198,9 +198,9 @@ function viewOf(original: string, hiddenAs: (c: string) => string): View {
  *  for a boundary. */
 const H = "\u00ad";
 const Z = "\u200b";
-const looseView = (original: string, spaces: (s: string) => string = plainSpaces): View => {
+const looseView = (original: string): View => {
   const v = viewOf(original, (c) => (IN_WORD.test(c) ? H : Z));
-  return { ...v, text: spaces(v.text).replace(TYPOGRAPHIC_HYPHEN, "\u2011") };
+  return { ...v, text: v.text.replace(TYPOGRAPHIC_HYPHEN, "\u2011") };
 };
 /** `literal` with hidden characters allowed between any two of its characters. */
 const looseLiteral = (literal: string): string =>
@@ -557,11 +557,12 @@ class Session implements RedactionSession {
 
   /** Every span to replace, sorted and disjoint. */
   private spansOf(text: string): readonly Span[] {
-    if (HIDDEN_OR_TYPOGRAPHIC.test(text)) return this.readingsOf(text);
-    const asWritten = this.strictSpans(text);
-    if (!TYPOGRAPHIC_SPACE.test(text)) return asWritten;
-    const plain = this.strictSpans(plainSpaces(text)).map((s) => ({ ...s, spelling: text.slice(s.start, s.end) }));
-    return addUncovered(addUncovered([], plain, text), asWritten, text);
+    const read = (t: string) => (HIDDEN_OR_TYPOGRAPHIC.test(t) ? this.readingsOf(t) : this.strictSpans(t));
+    if (!TYPOGRAPHIC_SPACE.test(text)) return read(text);
+    // ★ Two WHOLE readings, never plain spaces inside one of the patterns: only then is nothing the text as written
+    // shows ever lost, whichever pattern finds it.
+    const plain = read(plainSpaces(text)).map((s) => ({ ...s, spelling: text.slice(s.start, s.end) }));
+    return addUncovered(addUncovered([], plain, text), read(text), text);
   }
 
   /** A text with hidden characters or typographic hyphens, read four ways. Each reading adds what the ones before it
@@ -579,9 +580,6 @@ class Session implements RedactionSession {
       return { ...s, start, end, spelling: original.slice(start, end) };
     });
     const loose = looseView(original);
-    // With typographic spaces a reading that also looks for unknown phones is done twice, as in `spansOf`: with plain
-    // spaces, and with the spaces as written.
-    const typographic = TYPOGRAPHIC_SPACE.test(original);
     let spans: readonly Span[] = [];
     const add = (batch: readonly Span[]) => {
       spans = addUncovered(spans, batch, original);
@@ -600,11 +598,9 @@ class Session implements RedactionSession {
     add(onto(loose, [...looseIbans(loose.text)].map((m) => ({ ...looseSpan(m, "iban"), key: visible(loose.text.slice(m.start, m.end)).replace(/ /g, "") }))));
     for (const { loose: re, key } of this.knownPhones) add(onto(loose, looseAll(re).map((m) => looseSpan(m, "phone", key))));
     add(onto(loose, this.nameSpans(loose.text, full, altOf)));
-    // 2. The likely reading: a soft hyphen is inside a word, a zero-width space stands between two, and every space is
-    //    a plain one.
+    // 2. The likely reading: a soft hyphen is inside a word, a zero-width space stands between two.
     const likely = viewOf(original, (c) => (IN_WORD.test(c) ? "" : " "));
-    add(onto(likely, this.strictSpans(plainSpaces(likely.text))));
-    if (typographic) add(onto(likely, this.strictSpans(likely.text)));
+    add(onto(likely, this.strictSpans(likely.text)));
     // 3. The text as it is.
     add(this.strictSpans(original));
     // 4. Anything split by a hidden character that no reading above put together. An email found here can only have
@@ -617,10 +613,8 @@ class Session implements RedactionSession {
       const last = lastFound(e);
       return last === undefined || original.slice(last.end, e.end).includes(".") ? [e] : [{ ...e, end: last.end }];
     }));
-    for (const view of typographic ? [loose, looseView(original, (s) => s)] : [loose]) {
-      add(onto(view, [...view.text.matchAll(LOOSE_PHONE_RE)].map((m) => ({ start: m.index, end: m.index + m[0].length, kind: "phone" as const, key: "", spelling: m[0] }))
-        .filter((s) => phoneAccepted(visible(s.spelling))).map((s) => ({ ...s, key: phoneKey(visible(s.spelling)) }))));
-    }
+    add(onto(loose, looseAll(LOOSE_PHONE_RE).map((m) => looseSpan(m, "phone")).filter((s) => phoneAccepted(visible(s.spelling)))
+      .map((s) => ({ ...s, key: phoneKey(visible(s.spelling)) }))));
     add(onto(loose, this.nameSpans(loose.text, all, altOf)));
     return spans;
   }

@@ -579,6 +579,19 @@ describe("no-break and other typographic spaces separate like a plain one", () =
     expect(fresh(DICT).redact(`01.02.2026\u00a0${phone}`)).toBe("01.02.2026\u00a0[phone 1]");
   });
 
+  // A French number with dots: only the reading that takes the zero-width space for a space tells it from a date.
+  it("nor a phone whose own start looks like a date", () => {
+    expect(fresh(DICT).redact("01.02.2026\u00a001.23.4\u200b5.67.89")).toBe("01.02.2026\u00a0[phone 1]");
+  });
+
+  // Read with plain spaces, the code and the start of the IBAN pass the checksum together by chance.
+  it("never leaves the end of an IBAN that follows a short code", () => {
+    const s = fresh(DICT);
+    for (const t of ["PO1\u00ad2\u00a0GB82 \u200eWEST 1234 5698 7654 32", "PO12\u00a0GB82 WE\u00adST 1234 5698 7654 32"]) {
+      expect(s.redact(t).replace(/\[IBAN \d+\]/g, "")).not.toMatch(/7654|32/);
+    }
+  });
+
   it("an IBAN with a zero-width space inside a group is one IBAN", () => {
     expect(fresh(DICT).redact("DE89\u00a037\u200b04\u00a00044\u00a00532\u00a00130\u00a000")).toBe("[IBAN 1]");
   });
