@@ -250,6 +250,12 @@ rather than restating this one.
 | [docs/CODEMAPS/](docs/CODEMAPS/) | Five layered overviews of the codebase — architecture, frontend, backend, data, dependencies. |
 | [AGENTS.md](AGENTS.md) | The always-loaded engineering reference: hard CI-enforced constraints and the landmines that have already cost someone a debugging session. |
 
+## Newsletter
+
+I write about leading projects and teams with AI in
+[Notes on Leadership & AI](https://sebastianmaute.substack.com), a free newsletter and
+podcast on AI agents, identity, security and leadership.
+
 ## Support
 
 If AI PM Cockpit saves you time, you can support its development through
